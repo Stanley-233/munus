@@ -1,0 +1,44 @@
+# Munus
+
+面向模拟联合国的 AI 原生桌面工作台。
+
+## 本地开发
+
+需要 .NET 10 SDK、Node.js 24 LTS 和 pnpm 12.8.1。Windows 桌面宿主通过 Photino 使用 WebView2。
+
+在仓库根目录安装依赖并构建。
+
+```powershell
+dotnet build Munus.slnx
+pnpm install --frozen-lockfile
+pnpm --dir apps/desktop-web build
+```
+
+在三个终端中各运行一条命令。
+
+```powershell
+dotnet run --project src/Munus.Server
+pnpm --dir apps/desktop-web dev
+dotnet run --project src/Munus.Desktop
+```
+
+Photino 打开 Vite 的 `http://127.0.0.1:5173`，React 改动通过 Vite HMR 更新。Vite 将 `/api` 代理到 ASP.NET 的 `http://127.0.0.1:5073`。打开桌面窗口后，「服务已连接」表示健康检查通过，也可用 PowerShell 验证。
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:5173/api/health
+```
+
+## 工程结构
+
+| 路径 | 职责 |
+| --- | --- |
+| `apps/desktop-web` | React、TypeScript 和 Vite |
+| `src/Munus.Desktop` | Photino 窗口和 Velopack 启动入口 |
+| `src/Munus.Server` | ASP.NET 宿主和服务装配 |
+| `src/Munus.Kernel` | 插件注册、生命周期和操作分发 |
+| `src/Munus.Plugin.Abstractions` | 宿主与插件共享的注册契约 |
+| `plugins/system/Munus.System.Identity` | 实例账号、登录和会话 |
+| `plugins/system/Munus.System.Workspaces` | 工作区、所有者、成员和邀请 |
+| `plugins/system/Munus.System.Authorization` | 权限管理员、用户组、权限目录和推荐权限包 |
+
+当前仓库提供开发宿主、健康检查和内置插件项目。三个系统插件随服务端构建与发布，设计上始终启用。登录、邀请和授权将在这些项目中实现。
