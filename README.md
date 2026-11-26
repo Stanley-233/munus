@@ -28,6 +28,17 @@ Photino 打开 Vite 的 `http://127.0.0.1:5173`，React 改动通过 Vite HMR �
 Invoke-RestMethod http://127.0.0.1:5173/api/health
 ```
 
+## 发布 Windows 桌面端
+
+在仓库根目录安装前端依赖，再发布桌面项目。
+
+```powershell
+pnpm install --frozen-lockfile
+dotnet publish src/Munus.Desktop -c Release -r win-x64 --self-contained true
+```
+
+发布命令会运行 Vite 构建，并把前端放入发布目录的 `wwwroot`。从 `src/Munus.Desktop/bin/Release/net10.0/win-x64/publish` 启动 `Munus.Desktop.exe`。Release 在本机随机端口提供静态页面。启动 `Munus.Server` 后，页面会通过 `5073` 端口检查后端连接。Debug 开发时继续使用 Vite HMR。
+
 ## 工程结构
 
 | 路径 | 职责 |
