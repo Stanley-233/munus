@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
+    <PackageReference Include="Scalar.AspNetCore" Version="3.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\core\Munus.Kernel\Munus.Kernel.csproj" />
+    <ProjectReference Include="..\Munus.Identity\Munus.Identity.csproj" />
+    <ProjectReference Include="..\Munus.Workspaces\Munus.Workspaces.csproj" />
+    <ProjectReference Include="..\Munus.Authorization\Munus.Authorization.csproj" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+</Project>

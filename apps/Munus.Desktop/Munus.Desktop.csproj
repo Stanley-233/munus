@@ -23,7 +23,7 @@
       <DesktopWebOutput>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)', 'desktop-web'))</DesktopWebOutput>
     </PropertyGroup>
     <Exec Condition="'$(NoBuild)' != 'true'"
-          WorkingDirectory="$(MSBuildProjectDirectory)/../../apps/desktop-web"
+          WorkingDirectory="$(MSBuildProjectDirectory)/../desktop-web"
           Command="pnpm run build --outDir &quot;$(DesktopWebOutput)&quot; --emptyOutDir" />
     <Error Condition="!Exists('$(DesktopWebOutput)/index.html')"
            Text="The desktop frontend has not been built. Run a Release build first." />

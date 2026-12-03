@@ -1,14 +1,15 @@
 <Solution>
-  <Folder Name="/plugins/" />
-  <Folder Name="/plugins/system/">
-    <Project Path="plugins/system/Munus.System.Authorization/Munus.System.Authorization.csproj" />
-    <Project Path="plugins/system/Munus.System.Identity/Munus.System.Identity.csproj" />
-    <Project Path="plugins/system/Munus.System.Workspaces/Munus.System.Workspaces.csproj" />
+  <Folder Name="/apps/">
+    <Project Path="apps/Munus.Desktop/Munus.Desktop.csproj" />
   </Folder>
-  <Folder Name="/src/">
-    <Project Path="src/Munus.Desktop/Munus.Desktop.csproj" />
-    <Project Path="src/Munus.Kernel/Munus.Kernel.csproj" />
-    <Project Path="src/Munus.Plugin.Abstractions/Munus.Plugin.Abstractions.csproj" />
-    <Project Path="src/Munus.Server/Munus.Server.csproj" />
+  <Folder Name="/core/">
+    <Project Path="core/Munus.Kernel/Munus.Kernel.csproj" />
+    <Project Path="core/Munus.Plugin.Abstractions/Munus.Plugin.Abstractions.csproj" />
+  </Folder>
+  <Folder Name="/server/">
+    <Project Path="server/Munus.Authorization/Munus.Authorization.csproj" />
+    <Project Path="server/Munus.Identity/Munus.Identity.csproj" />
+    <Project Path="server/Munus.Server/Munus.Server.csproj" />
+    <Project Path="server/Munus.Workspaces/Munus.Workspaces.csproj" />
   </Folder>
 </Solution>
