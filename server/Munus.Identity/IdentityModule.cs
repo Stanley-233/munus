@@ -32,7 +32,8 @@ public static class IdentityModule
         services.AddSingleton(TimeProvider.System);
         services.AddIdentityCore<Account>(options =>
         {
-            options.Password.RequiredLength = 12;
+            options.Password.RequiredLength = 1;
+            options.Password.RequiredUniqueChars = 1;
             options.Password.RequireDigit = false;
             options.Password.RequireLowercase = false;
             options.Password.RequireUppercase = false;
@@ -99,12 +100,12 @@ public static class IdentityModule
         UserManager<Account> accounts, string? username, string? password, bool instanceAdministrator = false)
     {
         username = username?.Trim();
-        if (username is null || username.Length is < 1 or > 64 || password is null || password.Length is > 256)
+        if (username is null || username.Length is < 1 or > 64 || password is null || password.Length is < 1 or > 256)
         {
             return (null, [new IdentityError
             {
                 Code = "InvalidCredentials",
-                Description = "Provide a username of 1–64 characters and a password of 12–256 characters."
+                Description = "Provide a username of 1–64 characters and a password of 1–256 characters."
             }]);
         }
 

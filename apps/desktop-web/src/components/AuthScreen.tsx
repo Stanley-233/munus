@@ -264,7 +264,7 @@ export function AuthScreen({
                 name="newPassword"
                 autoComplete="new-password"
                 className="munus-input"
-                placeholder="12–256 个字符"
+                placeholder="1–256 个字符"
                 value={registerPassword}
                 onChange={(e) => setRegisterPassword(e.target.value)}
                 disabled={submitting}

@@ -34,7 +34,7 @@ Invoke-RestMethod http://127.0.0.1:5173/api/health
 
 服务启动时会创建 SQLite 文件并执行迁移。默认数据目录是当前用户的本地应用数据目录下的 `Munus/Server`。可通过 `Munus__DataDirectory` 指定独立目录。
 
-首次启动时，在同一个 PowerShell 终端设置管理员用户名和密码。密码需要 12–256 个字符。
+首次启动时，在同一个 PowerShell 终端设置管理员用户名和密码。密码需要 1–256 个字符。
 
 ```powershell
 $env:Munus__Bootstrap__Username = 'admin'
