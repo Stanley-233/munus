@@ -1,2 +1,11 @@
 packages:
   - 'apps/*'
+allowBuilds:
+  '@deepseek-ai/dsh-subprocess-local': true
+  koffi: true
+  node-pty: true
+  protobufjs: false
+minimumReleaseAgeExclude:
+  - '@deepseek-ai/cordis-plugin-loader@1.2.0-alpha.3'
+  - '@deepseek-ai/cosmokit@1.10.0-alpha.3'
+  - '@deepseek-ai/schemastery@3.20.0-alpha.3'

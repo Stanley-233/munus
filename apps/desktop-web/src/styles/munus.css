@@ -1,0 +1,901 @@
+/* Munus shell chrome & auth/management overlays aligned with DSH theme tokens. */
+body {
+  --munus-bg-base: var(--dsw-alias-bg-base, #ffffff);
+  --munus-bg-sidebar: var(--dsw-specific-sidebar-fill, #f9fafb);
+  --munus-bg-layer: var(--dsw-alias-bg-layer-1, #ffffff);
+  --munus-bg-subtle: var(--dsw-alias-card-fill, #fafafa);
+  --munus-bg-hover: var(--dsw-alias-interactive-bg-hover, rgba(38, 49, 72, 0.06));
+  --munus-bg-active: var(--dsw-alias-interactive-bg-active, rgba(38, 49, 72, 0.1));
+  --munus-bg-mask: var(--dsw-alias-bg-mask-1, rgba(0, 0, 0, 0.24));
+  --munus-border: var(--dsw-alias-border-l2, rgba(0, 0, 0, 0.1));
+  --munus-border-strong: var(--dsw-alias-border-l3, rgba(0, 0, 0, 0.14));
+  --munus-text-primary: var(--dsw-alias-label-primary, #0f1115);
+  --munus-text-secondary: var(--dsw-alias-label-secondary, #61666b);
+  --munus-text-tertiary: var(--dsw-alias-label-tertiary, #81858c);
+  --munus-text-inverted: var(--dsw-alias-label-primary-foreground, #ffffff);
+  --munus-primary-fill: var(--dsw-alias-button-primary-fill, #0f1115);
+  --munus-primary-hover: var(--dsw-alias-button-primary-hover, #43454a);
+  --munus-accent: var(--dsw-alias-state-business-primary, #4176e6);
+  --munus-accent-soft: var(--dsw-alias-state-business-tertiary, #e4edfd);
+  --munus-danger: var(--dsw-alias-state-error-primary, #ec1313);
+  --munus-danger-soft: var(--dsw-alias-interactive-bg-hover-danger, rgba(236, 19, 19, 0.08));
+  --munus-success: var(--dsw-alias-state-success-primary, #22c55e);
+  --munus-warn: var(--dsw-alias-state-warn-label, #dd8629);
+  --munus-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);
+  --munus-font-brand: var(--dsw-font-family-brand, 'Montserrat', var(--munus-font));
+  --munus-font-code: var(--ds-font-family-code, 'SF Mono', Consolas, monospace);
+}
+
+@media (prefers-color-scheme: dark) {
+  body:not([data-munus-dsh-mounted]) {
+    --munus-bg-base: #151517;
+    --munus-bg-sidebar: #1b1b1c;
+    --munus-bg-layer: #232324;
+    --munus-bg-subtle: #212123;
+    --munus-bg-hover: rgba(255, 255, 255, 0.08);
+    --munus-bg-active: rgba(255, 255, 255, 0.14);
+    --munus-bg-mask: rgba(0, 0, 0, 0.5);
+    --munus-border: rgba(255, 255, 255, 0.12);
+    --munus-border-strong: rgba(255, 255, 255, 0.18);
+    --munus-text-primary: #f9fafb;
+    --munus-text-secondary: #cfd3d6;
+    --munus-text-tertiary: #adb2b8;
+    --munus-text-inverted: #0f1115;
+    --munus-primary-fill: #f9fafb;
+    --munus-primary-hover: #ebedf2;
+    --munus-accent: #7aaaff;
+    --munus-accent-soft: #34415b;
+    --munus-danger: #f25a5a;
+    --munus-danger-soft: rgba(242, 90, 90, 0.15);
+    --munus-success: #4ed17e;
+    --munus-warn: #f7ad31;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: var(--munus-font);
+  color: var(--munus-text-primary);
+  background: var(--munus-bg-base);
+}
+
+.munus-shell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--munus-bg-base);
+}
+
+/* Auth Screen */
+.munus-auth-page {
+  min-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  box-sizing: border-box;
+  background:
+    radial-gradient(circle at top right, color-mix(in srgb, var(--munus-accent) 10%, transparent), transparent 46%),
+    var(--munus-bg-sidebar);
+}
+
+.munus-auth-panel {
+  width: 100%;
+  max-width: 440px;
+  background: var(--munus-bg-layer);
+  border: 1px solid var(--munus-border);
+  border-radius: var(--dsw-radius-lg, 16px);
+  padding: 28px;
+  box-sizing: border-box;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.munus-auth-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.munus-auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.munus-brand-mark,
+.munus-brand-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--munus-font-brand);
+  font-weight: 600;
+  color: var(--munus-text-inverted);
+  background: var(--munus-primary-fill);
+}
+
+.munus-brand-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  font-size: 16px;
+}
+
+.munus-brand-dot {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.munus-auth-title {
+  margin: 0;
+  font-family: var(--munus-font-brand);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.munus-auth-subtitle {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--munus-text-secondary);
+}
+
+.munus-health-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--munus-border);
+  background: var(--munus-bg-subtle);
+  color: var(--munus-text-secondary);
+}
+
+.munus-health-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--munus-text-tertiary);
+}
+
+.munus-health-connected .munus-health-dot {
+  background: var(--munus-success);
+}
+
+.munus-health-disconnected .munus-health-dot {
+  background: var(--munus-danger);
+}
+
+.munus-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  background: var(--munus-bg-sidebar);
+  border: 1px solid var(--munus-border);
+}
+
+.munus-segmented-btn {
+  border: none;
+  background: transparent;
+  color: var(--munus-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 7px 12px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.munus-segmented-btn.is-active {
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+/* Workbench Top Bar */
+.munus-topbar {
+  flex: 0 0 auto;
+  height: 44px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  background: var(--munus-bg-sidebar);
+  border-bottom: 1px solid var(--munus-border);
+  box-sizing: border-box;
+  z-index: 20;
+}
+
+.munus-topbar-left,
+.munus-topbar-right,
+.munus-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.munus-topbar-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: transparent;
+  color: var(--munus-text-primary);
+  font-family: var(--munus-font-brand);
+  font-size: 14px;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.munus-topbar-brand:hover {
+  background: var(--munus-bg-hover);
+}
+
+.munus-switcher {
+  position: relative;
+}
+
+.munus-switcher-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 280px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--munus-border);
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.munus-switcher-trigger:hover {
+  background: var(--munus-bg-hover);
+}
+
+.munus-switcher-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.munus-caret {
+  font-size: 11px;
+  color: var(--munus-text-tertiary);
+}
+
+.munus-nav-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--munus-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 5px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.munus-nav-btn:hover {
+  background: var(--munus-bg-hover);
+  color: var(--munus-text-primary);
+}
+
+.munus-nav-btn.is-active {
+  background: var(--munus-bg-active);
+  color: var(--munus-text-primary);
+}
+
+.munus-user-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--munus-text-secondary);
+  white-space: nowrap;
+}
+
+.munus-strip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 7px 14px;
+  font-size: 12px;
+  border-bottom: 1px solid var(--munus-border);
+}
+
+.munus-strip-info {
+  background: var(--munus-accent-soft);
+  color: var(--munus-text-primary);
+}
+
+.munus-strip-prompt {
+  background: var(--munus-bg-subtle);
+  color: var(--munus-text-secondary);
+}
+
+/* DSH Stage */
+.munus-dsh-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  width: 100%;
+  overflow: hidden;
+  background: var(--munus-bg-base);
+}
+
+.munus-dsh-mount {
+  width: 100%;
+  height: 100%;
+}
+
+.munus-dsh-error-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: color-mix(in srgb, var(--munus-bg-base) 90%, transparent);
+  z-index: 10;
+}
+
+.munus-dsh-error-card {
+  max-width: 460px;
+  width: 100%;
+}
+
+/* Popover */
+.munus-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 288px;
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  border: 1px solid var(--munus-border-strong);
+  border-radius: var(--dsw-radius-md, 12px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+  padding: 6px;
+  z-index: 40;
+}
+
+.munus-popover-heading {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--munus-text-tertiary);
+  padding: 6px 8px 4px;
+}
+
+.munus-popover-empty {
+  padding: 6px 8px;
+}
+
+.munus-popover-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.munus-popover-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--munus-text-primary);
+  font: inherit;
+  font-size: 13px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.munus-popover-item:hover {
+  background: var(--munus-bg-hover);
+}
+
+.munus-popover-item.is-selected {
+  background: var(--munus-bg-active);
+  font-weight: 600;
+}
+
+.munus-popover-item-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.munus-popover-divider {
+  height: 1px;
+  background: var(--munus-border);
+  margin: 6px 4px;
+}
+
+/* Drawer & Modals */
+.munus-drawer-backdrop,
+.munus-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: var(--munus-bg-mask);
+  z-index: 60;
+  display: flex;
+}
+
+.munus-drawer-backdrop {
+  justify-content: flex-end;
+}
+
+.munus-modal-backdrop {
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.munus-drawer {
+  width: min(620px, 100vw);
+  height: 100%;
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  border-left: 1px solid var(--munus-border);
+  display: flex;
+  flex-direction: column;
+  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.18);
+}
+
+.munus-drawer-header,
+.munus-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--munus-border);
+}
+
+.munus-drawer-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 20px 0;
+  border-bottom: 1px solid var(--munus-border);
+}
+
+.munus-tab-btn {
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--munus-text-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 12px;
+  cursor: pointer;
+}
+
+.munus-tab-btn.is-active {
+  color: var(--munus-text-primary);
+  border-bottom-color: var(--munus-accent);
+}
+
+.munus-drawer-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 18px 20px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.munus-modal {
+  width: min(440px, 100%);
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  border: 1px solid var(--munus-border);
+  border-radius: var(--dsw-radius-lg, 16px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.22);
+  overflow: hidden;
+}
+
+.munus-modal .munus-form {
+  padding: 18px 20px 20px;
+}
+
+/* Shared Cards, Lists & Controls */
+.munus-card,
+.munus-section-card {
+  background: var(--munus-bg-subtle);
+  border: 1px solid var(--munus-border);
+  border-radius: var(--dsw-radius-md, 12px);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.munus-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.munus-section-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.munus-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.munus-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.munus-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.munus-field-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--munus-text-secondary);
+}
+
+.munus-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  border: 1px solid var(--munus-border-strong);
+  background: var(--munus-bg-base);
+  color: var(--munus-text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.munus-input:focus {
+  outline: 2px solid color-mix(in srgb, var(--munus-accent) 45%, transparent);
+  outline-offset: 1px;
+}
+
+.munus-input-mono {
+  font-family: var(--munus-font-code);
+}
+
+.munus-btn {
+  border: 1px solid transparent;
+  border-radius: var(--dsw-radius-sm, 8px);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.munus-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.munus-btn-sm {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
+.munus-btn-block {
+  width: 100%;
+}
+
+.munus-btn-primary {
+  background: var(--munus-primary-fill);
+  color: var(--munus-text-inverted);
+}
+
+.munus-btn-primary:hover:not(:disabled) {
+  background: var(--munus-primary-hover);
+}
+
+.munus-btn-secondary {
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  border-color: var(--munus-border-strong);
+}
+
+.munus-btn-secondary:hover:not(:disabled) {
+  background: var(--munus-bg-hover);
+}
+
+.munus-btn-ghost {
+  background: transparent;
+  color: var(--munus-text-secondary);
+}
+
+.munus-btn-ghost:hover:not(:disabled) {
+  background: var(--munus-bg-hover);
+  color: var(--munus-text-primary);
+}
+
+.munus-btn-danger {
+  background: var(--munus-danger-soft);
+  color: var(--munus-danger);
+  border-color: color-mix(in srgb, var(--munus-danger) 30%, transparent);
+}
+
+.munus-icon-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: none;
+  background: transparent;
+  color: var(--munus-text-secondary);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.munus-icon-btn:hover {
+  background: var(--munus-bg-hover);
+  color: var(--munus-text-primary);
+}
+
+.munus-link-inline {
+  border: none;
+  background: transparent;
+  color: var(--munus-accent);
+  font: inherit;
+  font-size: 12px;
+  padding: 0;
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.munus-banner {
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  font-size: 13px;
+  line-height: 1.45;
+  border: 1px solid transparent;
+}
+
+.munus-banner-error {
+  background: var(--munus-danger-soft);
+  color: var(--munus-danger);
+  border-color: color-mix(in srgb, var(--munus-danger) 28%, transparent);
+}
+
+.munus-banner-info {
+  background: var(--munus-accent-soft);
+  color: var(--munus-text-primary);
+  border-color: color-mix(in srgb, var(--munus-accent) 28%, transparent);
+}
+
+.munus-banner-warn {
+  background: color-mix(in srgb, var(--munus-warn) 14%, transparent);
+  color: var(--munus-warn);
+  border-color: color-mix(in srgb, var(--munus-warn) 32%, transparent);
+}
+
+.munus-token-card {
+  border: 1px solid color-mix(in srgb, var(--munus-accent) 40%, transparent);
+  background: var(--munus-accent-soft);
+  border-radius: var(--dsw-radius-md, 12px);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.munus-token-title {
+  font-size: 13px;
+}
+
+.munus-token-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.munus-token-code {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--munus-bg-base);
+  border: 1px solid var(--munus-border);
+  font-family: var(--munus-font-code);
+  font-size: 12px;
+}
+
+.munus-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.munus-list-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--dsw-radius-sm, 8px);
+  border: 1px solid var(--munus-border);
+  background: var(--munus-bg-base);
+}
+
+.munus-list-item.is-selected {
+  border-color: var(--munus-accent);
+}
+
+.munus-list-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.munus-row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.munus-row-end {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.munus-row-gap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.munus-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.munus-chip,
+.munus-code-chip,
+.munus-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  background: var(--munus-bg-hover);
+  color: var(--munus-text-secondary);
+}
+
+.munus-chip-compact {
+  font-size: 10px;
+  padding: 1px 6px;
+}
+
+.munus-chip-accent,
+.munus-badge-admin,
+.munus-badge-owner {
+  background: var(--munus-accent-soft);
+  color: var(--munus-accent);
+}
+
+.munus-badge-pending {
+  background: color-mix(in srgb, var(--munus-success) 16%, transparent);
+  color: var(--munus-success);
+}
+
+.munus-badge-revoked,
+.munus-badge-expired {
+  background: var(--munus-danger-soft);
+  color: var(--munus-danger);
+}
+
+.munus-code-chip {
+  font-family: var(--munus-font-code);
+  border-radius: 5px;
+}
+
+.munus-checkbox-grid,
+.munus-permission-list,
+.munus-bundle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.munus-checkbox-row,
+.munus-permission-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--munus-border);
+  background: var(--munus-bg-base);
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.munus-perm-name {
+  font-weight: 500;
+}
+
+.munus-bundle-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--munus-border);
+  background: var(--munus-bg-base);
+}
+
+.munus-inline-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.munus-muted-text {
+  margin: 0;
+  color: var(--munus-text-secondary);
+}
+
+.munus-small-text {
+  font-size: 12px;
+}
