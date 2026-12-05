@@ -1,0 +1,87 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.EntityFrameworkCore;
+using Munus.Authorization;
+using Munus.Identity;
+using Munus.Persistence;
+
+namespace Munus.Workspaces;
+
+public static class WorkspaceEndpoints
+{
+    public static void MapWorkspaceCollectionEndpoints(this RouteGroupBuilder workspaces)
+    {
+        workspaces.MapGet("", ListWorkspacesAsync).RequireAuthorization().WithTags("Workspaces").Produces(401);
+        workspaces.MapPost("", CreateWorkspaceAsync).RequireAuthorization(IdentityModule.InstanceAdministrator)
+            .WithTags("Workspaces").Produces<WorkspaceResponse>(201).ProducesValidationProblem().Produces(401).Produces(403);
+    }
+
+    public static void MapWorkspaceMemberEndpoints(this RouteGroupBuilder workspace)
+    {
+        workspace.MapGet("", GetWorkspaceAsync).WithTags("Workspaces");
+        workspace.MapGet("/members", ListMembersAsync).RequirePermissionAdministrator().WithTags("Workspaces");
+    }
+
+    private static async Task<Ok<WorkspaceResponse[]>> ListWorkspacesAsync(
+        ClaimsPrincipal user, PlatformDb db, CancellationToken ct)
+    {
+        var userId = user.UserId();
+        var workspaces = await (from member in db.Members
+                                join workspace in db.Workspaces on member.WorkspaceId equals workspace.Id
+                                where member.UserId == userId
+                                orderby workspace.Name, workspace.Id
+                                select new WorkspaceResponse(workspace.Id, workspace.Name, workspace.OwnerId,
+                                    workspace.OwnerId == userId, member.IsPermissionAdministrator)).ToArrayAsync(ct);
+        return TypedResults.Ok(workspaces);
+    }
+
+    private static async Task<IResult> CreateWorkspaceAsync(
+        CreateWorkspaceRequest request, ClaimsPrincipal user, PlatformDb db, CancellationToken ct)
+    {
+        var name = request.Name?.Trim();
+        if (name is null || name.Length is < 1 or > 100)
+        {
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["Use 1–100 characters."] });
+        }
+
+        var workspace = new Workspace(Guid.NewGuid(), name, user.UserId());
+        db.Workspaces.Add(workspace);
+        db.Members.Add(new WorkspaceMember(workspace.Id, workspace.OwnerId));
+        await db.SaveChangesAsync(ct);
+        return TypedResults.Created($"/api/v1/workspaces/{workspace.Id}",
+            new WorkspaceResponse(workspace.Id, workspace.Name, workspace.OwnerId, true, false));
+    }
+
+    private static async Task<Results<Ok<WorkspaceResponse>, NotFound>> GetWorkspaceAsync(
+        Guid workspaceId, ClaimsPrincipal user, PlatformDb db, CancellationToken ct)
+    {
+        var userId = user.UserId();
+        var result = await (from member in db.Members
+                            join workspace in db.Workspaces on member.WorkspaceId equals workspace.Id
+                            where member.WorkspaceId == workspaceId && member.UserId == userId
+                            select new WorkspaceResponse(workspace.Id, workspace.Name, workspace.OwnerId,
+                                workspace.OwnerId == userId, member.IsPermissionAdministrator)).SingleOrDefaultAsync(ct);
+        return result is null ? TypedResults.NotFound() : TypedResults.Ok(result);
+    }
+
+    private static async Task<Ok<WorkspaceMemberResponse[]>> ListMembersAsync(
+        Guid workspaceId, PlatformDb db, CancellationToken ct)
+    {
+        var members = await (from member in db.Members
+                             join user in db.Users on member.UserId equals user.Id
+                             join workspace in db.Workspaces on member.WorkspaceId equals workspace.Id
+                             where member.WorkspaceId == workspaceId
+                             orderby user.UserName
+                             select new WorkspaceMemberResponse(user.Id, user.UserName!,
+                                 workspace.OwnerId == user.Id, member.IsPermissionAdministrator)).ToArrayAsync(ct);
+        return TypedResults.Ok(members);
+    }
+}
+
+public sealed record CreateWorkspaceRequest(string? Name);
+public sealed record WorkspaceResponse(
+    Guid Id, string Name, Guid OwnerId, bool IsOwner, bool IsPermissionAdministrator);
+public sealed record WorkspaceMemberResponse(Guid UserId, string Username, bool IsOwner, bool IsPermissionAdministrator);

@@ -1,9 +1,43 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Munus.Authorization;
+using Munus.Identity;
+using Munus.Persistence;
+using Munus.Workspaces;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(SessionOpenApi.DescribeSessionAuthentication);
+builder.Services.AddProblemDetails();
+builder.Services.AddMunusIdentity();
+builder.Services.AddWorkspaceAuthorization();
+
+var dataDirectory = builder.Configuration["Munus:DataDirectory"] ??
+    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "Server");
+var databasePath = Path.Combine(Path.GetFullPath(dataDirectory), "munus.db");
+var connectionString = new SqliteConnectionStringBuilder
+{
+    DataSource = databasePath,
+    ForeignKeys = true
+}.ToString();
+builder.Services.AddDbContext<PlatformDb>(options => options.UseSqlite(connectionString));
 
 var app = builder.Build();
+app.Services.GetRequiredService<PermissionCatalog>();
+
+Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
+await using (var scope = app.Services.CreateAsyncScope())
+{
+    await scope.ServiceProvider.GetRequiredService<PlatformDb>().Database.MigrateAsync();
+    await IdentityModule.InitializeAdministratorAsync(scope.ServiceProvider, app.Configuration);
+}
+
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseRouting();
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 
 if (app.Environment.IsDevelopment())
 {
@@ -12,6 +46,17 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/api/health", () => TypedResults.Ok(new HealthResponse("ok")));
+
+var api = app.MapGroup("/api/v1");
+api.MapIdentityEndpoints();
+api.MapInvitationRedemptionEndpoints();
+
+var workspaces = api.MapGroup("/workspaces");
+workspaces.MapWorkspaceCollectionEndpoints();
+var workspace = workspaces.MapGroup("/{workspaceId:guid}").RequireWorkspaceMembership();
+workspace.MapWorkspaceMemberEndpoints();
+workspace.MapInvitationManagementEndpoints();
+workspace.MapGroupEndpoints();
 
 app.Run();
 
