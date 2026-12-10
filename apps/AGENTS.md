@@ -1,6 +1,6 @@
 # 桌面开发
 
-`desktop-web/` 是 React、TypeScript 和 Vite 工作台，`Munus.Desktop/` 是使用 Photino 和 WebView2 的 Windows 宿主。发布命令和产物位置见 [Windows 桌面端发布](Munus.Desktop/AGENTS.md)。
+`desktop-web/` 是 React、TypeScript 和 Vite 工作台，`Munus.Desktop/` 是使用 Photino 的跨平台桌面宿主。安装包、更新通道和产物位置见[打包与发布](Munus.Desktop/AGENTS.md)。
 
 ## 本地运行
 

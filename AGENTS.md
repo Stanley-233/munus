@@ -7,7 +7,7 @@ Munus 提供本地 DSH 助手和可选的联机会议工作台。本地会话可
 | 任务 | 从这里开始 |
 | --- | --- |
 | 启动桌面开发环境，修改界面、Agent、Skills 或工具 | [桌面开发](apps/AGENTS.md) |
-| 发布 Windows 桌面端 | [桌面宿主与发布](apps/Munus.Desktop/AGENTS.md) |
+| 发布跨平台桌面端和会议服务、验证自动更新 | [打包与发布](apps/Munus.Desktop/AGENTS.md) |
 | 修改后端 API、数据模型或运行会议集成测试 | [后端开发](server/AGENTS.md) |
 | 部署会议服务、初始化实例管理员 | [服务启动与管理员配置](server/Munus.Server/AGENTS.md) |
 | 修改共享权限契约 | [插件契约](core/Munus.Plugin.Abstractions/Permissions.cs) |

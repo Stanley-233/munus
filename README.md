@@ -14,4 +14,6 @@ Munus 是基于 DeepSeek Harness（DSH）的模拟联合国桌面工作台。打
 
 会议操作也可以在「AI 对话」中完成。例如，有批改权限的主席团成员可以问「本会期还有多少条关于预算的指令待批？」。在对话中输入 `@会议` 可以引用当前会议。
 
+桌面安装包和独立会议服务按系统和架构提供，可从 [GitHub Releases](https://github.com/Stanley-233/munus/releases) 下载。已安装的桌面端可在「更多」中检查更新。[更新日志](CHANGELOG.md)
+
 从源码运行、部署或参与开发，请参阅[仓库开发指南](AGENTS.md)。

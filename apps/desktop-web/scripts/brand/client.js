@@ -1,8 +1,8 @@
 window.__ModuleLoader__.load({
   id: 'munus-workbench-brand',
   factory(require) {
-    const { createElement, useLayoutEffect, useRef, useState, useSyncExternalStore } = require('react')
-    const { Menu, IconChevronsUpDownOutlineRegular, IconUserOutlineRegular, IconSettingsOutlineRegular, IconGlobeOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+    const { createElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = require('react')
+    const { Menu, MenuItemButton, IconDownloadOutlineRegular, IconChevronsUpDownOutlineRegular, IconUserOutlineRegular, IconSettingsOutlineRegular, IconGlobeOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -26,6 +26,53 @@ window.__ModuleLoader__.load({
         register('sidebar.brand.mark', mark)
         register('conversation.hero.brand.mark', mark)
         register('sidebar.brand.name', () => 'Munus')
+        register('sidebar.panellist.actions', function DesktopUpdateItem() {
+          const [state, setState] = useState(null)
+          const [checked, setChecked] = useState(false)
+          const [requestFailed, setRequestFailed] = useState(false)
+          const pending = useRef(false)
+          useEffect(() => {
+            const controller = new AbortController()
+            let timer
+            async function refresh() {
+              try {
+                const response = await fetch('/_munus/updates', { signal: controller.signal })
+                if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return
+                const snapshot = await response.json()
+                if (snapshot.phase === 'unpackaged' || !snapshot.current) return
+                if (!controller.signal.aborted) setState(snapshot)
+              } catch { /* The local host may be restarting. */ }
+              if (!controller.signal.aborted) timer = setTimeout(refresh, 1000)
+            }
+            void refresh()
+            return () => { controller.abort(); clearTimeout(timer) }
+          }, [])
+          if (!state) return null
+          const { phase, version, current, percent, error } = state
+          const labels = {
+            idle: '检查更新', current: checked ? `已是最新版本 · ${current}` : `检查更新 · ${current}`, checking: '正在检查更新…',
+            available: `下载更新 · ${version}`, downloading: `正在下载 · ${percent}%`,
+            ready: `重启并更新到 ${version}`, restarting: '正在重启…',
+          }
+          const retry = { check: '检查失败，重新检查', download: '下载失败，重新下载', restart: '重启失败，再试一次' }
+          const action = phase === 'available' ? 'download' : phase === 'ready' ? 'restart' : 'check'
+          return createElement(MenuItemButton, {
+            separatorBefore: true, disabled: ['checking', 'downloading', 'restarting'].includes(phase),
+            icon: createElement(IconDownloadOutlineRegular, { size: 16 }),
+            onSelect: async () => {
+              if (pending.current) return
+              pending.current = true
+              setRequestFailed(false)
+              try {
+                const response = await fetch('/_munus/updates/' + action, { method: 'POST' })
+                if (!response.ok) throw new Error()
+                if (action === 'check') setChecked(true)
+                setState(await response.json())
+              } catch { setRequestFailed(true) }
+              finally { pending.current = false }
+            },
+          }, requestFailed ? '连接失败，重新尝试' : (retry[error] ?? labels[phase]))
+        })
         const conference = window.munusConference
         if (!conference) return
         function accountButton(wide, label, props) {

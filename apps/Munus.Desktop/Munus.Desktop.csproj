@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <None Update="munus.ico" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="munus.png" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Photino.NET" Version="4.0.16" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>

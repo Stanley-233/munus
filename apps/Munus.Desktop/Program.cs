@@ -11,11 +11,12 @@ internal static class Program
 #if DEBUG
         RunWindow("http://127.0.0.1:5173");
 #else
-        using var webHost = DesktopWebHost.Create();
+        var updates = new DesktopUpdates();
+        using var webHost = DesktopWebHost.Create(updates);
         webHost.StartAsync().GetAwaiter().GetResult();
         try
         {
-            RunWindow(webHost.Urls.Single());
+            RunWindow(webHost.Urls.Single(), window => updates.CloseWindow = window.Close);
         }
         finally
         {
@@ -24,13 +25,13 @@ internal static class Program
 #endif
     }
 
-    private static void RunWindow(string url)
+    private static void RunWindow(string url, Action<PhotinoWindow>? configure = null)
     {
-        var window = new PhotinoWindow()
-            .SetTitle("Munus")
-            .SetIconFile(Path.Combine(AppContext.BaseDirectory, "munus.ico"))
-            .Load(url);
-
+        var window = new PhotinoWindow().SetTitle("Munus");
+        if (!OperatingSystem.IsMacOS())
+            window.SetIconFile(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "munus.ico" : "munus.png"));
+        configure?.Invoke(window);
+        window.Load(url);
         window.WaitForClose();
     }
 }

@@ -2,6 +2,8 @@
 
 ## 启动服务
 
+在 [GitHub Releases](https://github.com/Stanley-233/munus/releases) 下载对应架构的 `Munus-Server` 包。Linux x64 与 arm64 分别提供自包含的 tar.gz。解压并进入包目录，将 `Munus__DataDirectory` 指向持久目录，通过 `ASPNETCORE_URLS` 设置监听地址后启动 `./Munus.Server`。Linux 目标使用 glibc，需安装系统的 ICU、OpenSSL 等 .NET 运行时原生依赖。升级时停止服务，备份数据目录，用新版程序和同一数据目录重新启动。
+
 在仓库根目录运行 `dotnet run --project server/Munus.Server`，也可使用 Rider 的 `Munus.Server: http` 配置。开发配置监听 `http://127.0.0.1:5073`，用 `Invoke-RestMethod http://127.0.0.1:5073/api/health` 检查服务。[启动配置](Properties/launchSettings.json)
 
 服务启动时在当前用户的本地应用数据目录 `Munus/Server` 下创建或打开 `munus.db` 并执行 EF Core 迁移。设置 `Munus__DataDirectory` 可指定其他目录。[宿主入口](Program.cs)

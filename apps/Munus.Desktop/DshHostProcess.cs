@@ -123,7 +123,8 @@ internal sealed class DshHostProcess : IDisposable
         var nodeExecutable = Environment.GetEnvironmentVariable("MUNUS_NODE_PATH")?.Trim();
         if (string.IsNullOrEmpty(nodeExecutable))
         {
-            nodeExecutable = "node";
+            var bundled = Path.Combine(AppContext.BaseDirectory, "runtime", OperatingSystem.IsWindows() ? "node.exe" : "node");
+            nodeExecutable = File.Exists(bundled) ? bundled : "node";
         }
 
         var workingDirectory = Path.GetDirectoryName(Path.GetDirectoryName(scriptPath)) ?? AppContext.BaseDirectory;
@@ -139,6 +140,11 @@ internal sealed class DshHostProcess : IDisposable
         };
         startInfo.ArgumentList.Add(scriptPath);
         startInfo.Environment["MUNUS_EXIT_ON_STDIN_CLOSE"] = "1";
+        if (Path.IsPathFullyQualified(nodeExecutable))
+        {
+            var nodeDirectory = Path.GetDirectoryName(nodeExecutable);
+            startInfo.Environment["PATH"] = nodeDirectory + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
+        }
 
         var process = new Process
         {

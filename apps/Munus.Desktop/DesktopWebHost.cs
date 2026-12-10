@@ -49,7 +49,7 @@ internal static class DesktopWebHost
         "Sec-Fetch-Site",
     };
 
-    internal static WebApplication Create()
+    internal static WebApplication Create(DesktopUpdates updates)
     {
         var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         var indexPath = Path.Combine(webRoot, "index.html");
@@ -100,6 +100,8 @@ internal static class DesktopWebHost
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
         lifetime.ApplicationStarted.Register(() => dshHost.EnsureStarted());
         lifetime.ApplicationStopping.Register(() => dshHost.Dispose());
+        updates.Map(app);
+        lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => updates.CheckAsync(automatic: true)));
 
         app.UseWebSockets();
         app.UseDefaultFiles();
