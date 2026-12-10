@@ -10,10 +10,13 @@
 | `GET /instructions/context` | 获取当前账号在本会的席位、权限和当前会期，供指令表单和 Agent 使用。 |
 | `GET /instructions/submission-switch`、`PUT /instructions/submission-switch` | 成员可读 `{paused}`。所有者或拥有 `conference.instructions.intake.manage` 权限的成员可传 `{"paused": true}` 暂停，或传 `false` 恢复。每场会议默认允许提交。暂停期间首次提交和退回重提返回 409 和 `instruction_submission_paused`，主席可继续批改。 |
 | `POST /instructions` | 有启用模板时传 `templateId`、`templateVersion`、`fieldValues`，按模板决定标题。没有启用模板时传 `title`、`content` 和可选的 `type`。 |
-| `GET /instructions`、`GET /instructions/{id}` | 列表可按 `status`、`roundId` 筛选。详情包含按序排列的 `revisions` 和 `reviews`。代表可见自己的指令和正式反馈，有批改权限的成员可见全会指令和内部备注。 |
+| `GET /instructions`、`GET /instructions/{id}` | 列表可组合 `submitterId`、`status` 和 `roundId` 筛选。详情包含按序排列的 `revisions` 和 `reviews`。代表可见自己的指令和正式反馈，有批改权限的成员可见全会指令和内部备注。 |
+| `GET /instructions/submitters` | 返回当前账号在本会可见的全部指令提交者，每项包含 `userId` 和显示名 `name`，可用于筛选各页指令。 |
 | `GET /instructions/search` | `query` 搜索标题和当前正文，可组合 `statuses`（可重复）、`submitterId` 和 `round`（`current`、`none` 或会期 ID）。默认最近 10 条，`limit` 为 1–30。沿用筛选条件，将 `nextCursor` 作为 `cursor` 翻页。仅计数用 `mode=count`，结果为 `total`。 |
 | `POST /instructions/{id}/reviews` | 传 `expectedVersion` 和批改内容。`decision` 可取 `inProgress`、`returned`、`approved`、`rejected`、`feedbacked`。退回、驳回或标为已反馈要填写 `feedback`。可单独提交 `internalNote`，指令状态保持原值。 |
 | `POST /instructions/{id}/revisions` | 退回后由原提交人传 `expectedVersion` 及修订内容。模板指令传原模板版本的 `fieldValues` 和可选手填标题，自由文本指令传 `title`、`content` 和可选的 `type`。 |
+
+指令列表和搜索结果中的 `submittedAt`、`simulationAtMs` 分别是当前版本提交时的现实时间和模拟时间。提交时尚未启用时间轴的记录，其模拟时间为空。详情保留每一版的提交时间。
 
 批改、内部备注和重提都会更新指令的 `version`。从详情读取 `version` 作为 `expectedVersion`，收到 409 时重读详情。重提沿用指令编号和会期，生成新一版正文，状态恢复为 `submitted`。批改记录的 `revisionNumber` 指向当时审阅的正文。[指令端点](InstructionEndpoints.cs)
 

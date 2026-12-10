@@ -41,7 +41,7 @@ interface WorkbenchShellProps {
 type Page = 'overview' | 'rounds' | 'timeline' | 'mine' | 'review' | 'messages' | 'audit' | 'templates' | 'tags' | ManagementTab
 const navigation: { page: Page; label: string; icon: LucideIcon; section: string }[] = [
   { page: 'overview', label: '会议概览', icon: LayoutDashboard, section: '会议' },
-  { page: 'rounds', label: '会议进程', icon: Timer, section: '会议' },
+  { page: 'rounds', label: '回合', icon: Timer, section: '会议' },
   { page: 'timeline', label: '时间轴', icon: Clock, section: '会议' },
   { page: 'mine', label: '我的指令', icon: ClipboardList, section: '信息流' },
   { page: 'messages', label: '会议消息', icon: Mail, section: '信息流' },
@@ -66,8 +66,10 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   const canReview = permitted('conference.instructions.review')
   const canManageIntake = permitted('conference.instructions.intake.manage')
   const canPublish = permitted('conference.messages.publish')
+  const canAdvance = permitted('conference.rounds.manage')
+  const canManageTimeline = permitted('conference.timeline.manage')
   const visible: Record<Page, boolean> = {
-    overview: true, rounds: true, timeline: true, mine: true, messages: true, review: canReview || canManageIntake,
+    overview: true, rounds: canAdvance, timeline: canManageTimeline, mine: true, messages: true, review: canReview || canManageIntake,
     templates: permitted('conference.instructions.templates.manage'), tags: permitted('conference.messages.templates.manage'),
     members: manage, invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
@@ -128,8 +130,7 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
             <ConferenceManagement key={page} client={client} workspace={workspace} access={activeAccess}
               currentUser={user} activeTab={page} onAccessChanged={props.onRefreshAccess} /> :
           <ConferenceBusiness client={client} workspace={workspace} role={role} user={user} page={page} go={setSelected} canReview={canReview}
-            canManageIntake={canManageIntake} canPublish={canPublish} canAdvance={permitted('conference.rounds.manage')}
-            canManageTimeline={permitted('conference.timeline.manage')} />}
+            canManageIntake={canManageIntake} canPublish={canPublish} canAdvance={canAdvance} canManageTimeline={canManageTimeline} />}
       </div></div>
     </section>, layout.content)}
     {modal === 'create' && <CreateWorkspaceModal client={client} onClose={() => setModal(null)} onCreated={async w => {
@@ -149,7 +150,8 @@ function ConferenceBusiness({ client, workspace, role, user, page, go, canReview
   if (page === 'tags') return <MessageTemplates api={api} />
   if (page === 'audit') return <Audit api={api} />
   if (page === 'timeline') return <Timeline api={api} canManage={canManageTimeline} />
-  if (page === 'overview') return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds} review={canReview} canPublish={canPublish} go={go} />
+  if (page === 'overview') return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds} review={canReview}
+    canPublish={canPublish} canAdvance={canAdvance} canManageTimeline={canManageTimeline} go={go} />
   if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
   if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />
   if (page === 'messages') return <Messages api={api} userId={user.id} rounds={rounds.data} canPublish={canPublish} />

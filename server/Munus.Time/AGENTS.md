@@ -1,6 +1,6 @@
 # 会议时间轴
 
-每个会议工作区可以启用一条模拟时间轴。桌面入口是「会议 → 时间轴」。成员可读取当前模拟时间。会议所有者和具有 `conference.timeline.manage` 权限的用户组可调整时间、查看调整历史。DSH 工具为 `get_timeline`、`update_timeline` 和 `list_time_anchors`。
+每个会议工作区可以启用一条模拟时间轴。成员可在「会议概览」读取当前模拟时间。会议所有者和具有 `conference.timeline.manage` 权限的成员可从「会议 → 时间轴」调整时间、查看调整历史。DSH 工具为 `get_timeline`、`update_timeline` 和 `list_time_anchors`。
 
 以下路径相对于 `/api/v1/workspaces/{workspaceId}`。
 

@@ -17,6 +17,7 @@ internal static class InstructionEndpoints
         var group = workspace.MapGroup("/instructions").WithTags("Instructions");
         group.MapGet("", ListAsync);
         group.MapGet("/search", InstructionSearch.RunAsync);
+        group.MapGet("/submitters", ListSubmittersAsync);
         group.MapGet("/context", ContextAsync);
         group.MapGet("/submission-switch", ReadSubmissionSwitchAsync);
         group.MapPut("/submission-switch", SetSubmissionSwitchAsync).RequireWorkspacePermission(WorkspaceAuthorization.ManageInstructionIntake);
@@ -70,14 +71,35 @@ internal static class InstructionEndpoints
             canReview = permissionKeys.Contains(ConferenceEndpoints.Review) });
     }
 
-    private static async Task<IResult> ListAsync(Guid workspaceId, string? status, Guid? roundId,
+    internal static async Task<IQueryable<Instruction>> VisibleInstructionsAsync(Guid workspaceId, Guid actor,
+        WorkspaceAccess access, PlatformDb db, CancellationToken ct)
+    {
+        var instructions = db.Instructions.Where(i => i.ConferenceId == workspaceId);
+        return await CanReviewAsync(workspaceId, actor, access, ct)
+            ? instructions : instructions.Where(i => i.SubmitterId == actor);
+    }
+
+    private static async Task<IResult> ListSubmittersAsync(Guid workspaceId, HttpContext http,
+        WorkspaceAccess access, PlatformDb db, CancellationToken ct)
+    {
+        var visible = await VisibleInstructionsAsync(workspaceId, http.ActorId(), access, db, ct);
+        var ids = visible.Select(i => i.SubmitterId);
+        var submitters = from m in db.Members.IgnoreQueryFilters()
+                         join u in db.Users on m.UserId equals u.Id
+                         where m.WorkspaceId == workspaceId && ids.Contains(m.UserId)
+                         let seat = m.Representation ?? m.RoleName
+                         orderby seat ?? u.UserName, u.UserName, m.UserId
+                         select new { m.UserId, Name = seat == null || seat == u.UserName ? u.UserName : seat + " · " + u.UserName };
+        return TypedResults.Ok(await submitters.ToArrayAsync(ct));
+    }
+
+    private static async Task<IResult> ListAsync(Guid workspaceId, string? status, Guid? roundId, Guid? submitterId,
         HttpContext http, WorkspaceAccess access, PlatformDb db, CancellationToken ct)
     {
         if (status != null && status != InstructionStatus.Submitted && !InstructionStatus.IsReviewDecision(status))
             return TypedResults.BadRequest("Unknown instruction status.");
-        var actor = http.ActorId();
-        var query = db.Instructions.Where(x => x.ConferenceId == workspaceId);
-        if (!await CanReviewAsync(workspaceId, actor, access, ct)) query = query.Where(x => x.SubmitterId == actor);
+        var query = await VisibleInstructionsAsync(workspaceId, http.ActorId(), access, db, ct);
+        if (submitterId != null) query = query.Where(x => x.SubmitterId == submitterId);
         if (status != null) query = query.Where(x => x.Status == status);
         if (roundId != null) query = query.Where(x => x.RoundId == roundId);
         var summaries = from i in query
@@ -86,7 +108,7 @@ internal static class InstructionEndpoints
                             equals new { r.ConferenceId, r.InstructionId, r.Number }
                         orderby r.SubmittedAt, i.Id
                         select new { i.Id, i.RoundId, i.SubmitterId, i.Status, i.Version, i.RevisionNumber,
-                            i.CreatedAt, r.Title, r.Type, r.SubmittedAt };
+                            i.CreatedAt, r.Title, r.Type, r.SubmittedAt, r.SimulationAtMs };
         return TypedResults.Ok(await summaries.ToArrayAsync(ct));
     }
 

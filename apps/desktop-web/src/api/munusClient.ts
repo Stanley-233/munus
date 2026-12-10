@@ -15,7 +15,7 @@ import type {
   SeatDetails,
   WorkspaceResponse,
 } from './types.ts'
-import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, MessageUser, Round } from './conference.ts'
+import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, ConferenceUserOption, Round } from './conference.ts'
 import type { AnchorPage, TimelineChange, TimelineState } from './timeline.ts'
 
 export class MunusApiError extends Error {
@@ -399,15 +399,16 @@ export class MunusClient {
       rounds: (signal: AbortSignal) => get<Round[]>('/rounds', signal),
       advance: (previousRoundId: string | null, name?: string) => post('/rounds', { previousRoundId, name }),
       instructions: (params: URLSearchParams, signal: AbortSignal) => get<InstructionPage>('/instructions/search?' + params, signal),
+      instructionSubmitters: (signal: AbortSignal) => get<ConferenceUserOption[]>('/instructions/submitters', signal),
       detail: (id: string, signal: AbortSignal) => get<InstructionDetail>(`/instructions/${id}`, signal),
       submit: (body: InstructionInput & { roundId: string | null }) => post('/instructions', body),
       revise: (id: string, body: InstructionInput & { expectedVersion: number }) => post(`/instructions/${id}/revisions`, body),
       review: (id: string, body: { expectedVersion: number; decision: string | null; feedback: string; internalNote: string }) => post(`/instructions/${id}/reviews`, body),
       messages: (signal: AbortSignal, filters?: URLSearchParams) => get<MessageRow[]>('/messages' + (filters?.size ? '?' + filters : ''), signal),
-      messageSenders: (signal: AbortSignal) => get<MessageUser[]>('/messages/senders', signal),
+      messageSenders: (signal: AbortSignal) => get<ConferenceUserOption[]>('/messages/senders', signal),
       message: (id: string, signal: AbortSignal) => get<MessageDetail>(`/messages/${id}`, signal),
       markRead: (id: string) => this.requestEmpty(base + '/messages/' + id + '/read', { method: 'PUT', authenticated: true }),
-      recipients: (signal: AbortSignal) => get<MessageUser[]>('/messages/recipients', signal),
+      recipients: (signal: AbortSignal) => get<ConferenceUserOption[]>('/messages/recipients', signal),
       publish: (body: { title: string; content: string; roundId: string | null; audience: string; tagIds?: string[]; recipients: { userId: string }[] }) => post('/messages', body),
       revoke: (id: string) => this.requestEmpty(base + '/messages/' + id, { method: 'DELETE', authenticated: true }),
       audit: (params: URLSearchParams, signal: AbortSignal) => get<AuditRow[]>('/audit?' + params, signal),

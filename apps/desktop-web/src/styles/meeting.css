@@ -84,7 +84,7 @@
 }
 .meeting-overview-round span { flex: none; font-size: 13px; color: var(--munus-text-secondary); }
 .meeting-overview-round svg { flex: none; align-self: center; color: var(--munus-text-secondary); }
-.meeting-overview-round:hover { text-decoration: underline; text-underline-offset: 3px; }
+button.meeting-overview-round:hover { text-decoration: underline; text-underline-offset: 3px; }
 .meeting-table small, .meeting-timeline small, .meeting-messages small { display: block; }
 .meeting-section-title { justify-content: space-between; margin: 30px 0 10px; }
 .meeting-section-title h2, .meeting-dialog h2 { margin: 0; font-size: 17px; font-weight: 600; }
@@ -96,6 +96,10 @@
 .meeting-table th { padding-block: 7px; background: var(--munus-bg-subtle); font-size: 12px; font-weight: 500; color: var(--munus-text-secondary); }
 .meeting-table th:first-child { width: 43%; }
 .meeting-table td { overflow-wrap: anywhere; }
+.meeting-instruction-row { cursor: pointer; }
+.meeting-instruction-row:is(:hover, :focus-within) { background: var(--munus-bg-hover); }
+.meeting-instruction-status { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.meeting-instruction-status > svg { flex: none; color: var(--munus-text-secondary); }
 .meeting-row-link { text-align: start; padding: 0; font-weight: 550 !important; overflow-wrap: anywhere; }
 .meeting-row-link:hover, .meeting-text-button:hover { text-decoration: underline; }
 .meeting-table small { font-size: 12px; margin-top: 3px; }

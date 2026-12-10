@@ -9,8 +9,9 @@ import { MeetingDialog } from './MeetingDialog.tsx'
 import { OverviewClock } from './Timeline.tsx'
 import { useInbox } from './inboxState.ts'
 
-export function Overview({ api, userId, name, role, rounds, review, canPublish, go }: {
+export function Overview({ api, userId, name, role, rounds, review, canPublish, canAdvance, canManageTimeline, go }: {
   api: ConferenceApi; userId: string; name: string; role: string; rounds: ReturnType<typeof useConferenceQuery<Round[]>>; review: boolean; canPublish: boolean
+  canAdvance: boolean; canManageTimeline: boolean
   go: (next: 'rounds' | 'timeline' | 'mine' | 'review' | 'messages') => void
 }) {
   const [instruction, setInstruction] = useState<string | null>(null)
@@ -19,16 +20,17 @@ export function Overview({ api, userId, name, role, rounds, review, canPublish, 
     api.instructions(new URLSearchParams({ limit: '4', ...(review ? {} : { submitterId: userId }) }), signal))
   const { messagesChange } = useInbox()
   const messages = useConferenceQuery('overview-messages', signal => api.messages(signal, new URLSearchParams({ limit: '3' })), undefined, messagesChange)
+  const currentRound = <><span>当前回合</span>{rounds.data?.at(-1)?.name ?? '尚未开会'}</>
   return <>
     <div className="meeting-title"><div><h1>{name}</h1><p className="meeting-muted">我的身份 · {role}</p></div>
       <Refresh onClick={() => { rounds.refresh(); recent.refresh(); messages.refresh() }} /></div>
     <div className="meeting-overview-columns">
       <section aria-label="会议模拟时间">
-        <div className="meeting-section-title"><h2>会议模拟时间</h2><button onClick={() => go('timeline')}>时间轴<ArrowRight /></button></div>
+        <div className="meeting-section-title"><h2>会议模拟时间</h2>{canManageTimeline && <button onClick={() => go('timeline')}>时间轴<ArrowRight /></button>}</div>
         <OverviewClock api={api} />
-        {rounds.data ? <button className="meeting-overview-round" onClick={() => go('rounds')}>
-          <span>当前会期</span>{rounds.data.at(-1)?.name ?? '尚未开会'}<ChevronRight size={15} /></button>
-          : <ReadState error={rounds.error} retry={rounds.refresh} />}
+        {!rounds.data ? <ReadState error={rounds.error} retry={rounds.refresh} /> : canAdvance
+          ? <button className="meeting-overview-round" onClick={() => go('rounds')}>{currentRound}<ChevronRight size={15} /></button>
+          : <div className="meeting-overview-round">{currentRound}</div>}
       </section>
       <section aria-label="最近消息">
         <div className="meeting-section-title"><h2>最近消息</h2><button onClick={() => go('messages')}>查看消息<ArrowRight /></button></div>
@@ -50,7 +52,7 @@ export function Rounds({ api, rounds, refresh, canAdvance }: { api: ConferenceAp
   const [start, setStart] = useState(false)
   const write = useWrite()
   const current = rounds.at(-1)
-  return <><div className="meeting-title"><h1>会议进程</h1><div><Refresh onClick={refresh} />{canAdvance &&
+  return <><div className="meeting-title"><h1>回合</h1><div><Refresh onClick={refresh} />{canAdvance &&
     <button className="meeting-primary" onClick={() => setStart(true)}><Plus />{current ? '推进会期' : '开始第一会期'}</button>}</div></div>
     {current ? <ol className="meeting-timeline">{rounds.toReversed().map(r => <li key={r.id}>
       <Clock3 size={17} /><div><strong>{r.name}</strong><small>{dateTime(r.startedAt)}</small></div>

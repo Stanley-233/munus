@@ -5,7 +5,7 @@ export const instructionStatus = {
 export type InstructionStatus = keyof typeof instructionStatus
 export interface InstructionRow {
   id: string; title: string; status: InstructionStatus; roundName: string | null
-  submitter: string; submittedAt: number; revisionNumber: number
+  submitter: string; submittedAt: number; simulationAtMs: number | null; revisionNumber: number
 }
 export interface InstructionPage { total: number; items: InstructionRow[]; nextCursor: string | null }
 export type FieldKind = 'text' | 'textarea' | 'select' | 'multiselect'
@@ -24,6 +24,6 @@ export interface InstructionDetail {
 }
 export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; simulationAtMs: number | null; isBroadcast: boolean; unread: boolean }
 export interface MessageDetail extends MessageRow { content: string; recipients: { userId: string; readableAt: number }[] | null }
-export interface MessageUser { userId: string; name: string }
+export interface ConferenceUserOption { userId: string; name: string }
 export interface AuditRow { id: number; action: string; source: string; actorId: string; actorName?: string | null; occurredAt: number }
 export interface AuditFilters { actors: { actorId: string; actorName: string | null }[]; actions: string[] }

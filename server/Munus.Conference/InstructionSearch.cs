@@ -19,10 +19,7 @@ internal static class InstructionSearch
             search.Statuses?.Any(s => s != InstructionStatus.Submitted && !InstructionStatus.IsReviewDecision(s)) == true)
             return TypedResults.BadRequest("Invalid instruction search filters.");
 
-        var actor = http.ActorId();
-        var allowed = db.Instructions.Where(i => i.ConferenceId == workspaceId);
-        if (!await InstructionEndpoints.CanReviewAsync(workspaceId, actor, access, ct))
-            allowed = allowed.Where(i => i.SubmitterId == actor);
+        var allowed = await InstructionEndpoints.VisibleInstructionsAsync(workspaceId, http.ActorId(), access, db, ct);
         if (search.SubmitterId.HasValue) allowed = allowed.Where(i => i.SubmitterId == search.SubmitterId);
         if (search.Statuses is { Length: > 0 } statuses) allowed = allowed.Where(i => statuses.Contains(i.Status));
         if (search.Round == "none") allowed = allowed.Where(i => i.RoundId == null);
@@ -50,7 +47,7 @@ internal static class InstructionSearch
                    from round in rounds.DefaultIfEmpty()
                    select new { i.Id, i.RoundId, RoundName = round == null ? null : round.Name,
                        i.SubmitterId, Submitter = m.Representation ?? m.RoleName ?? u.UserName, i.Status,
-                       i.RevisionNumber, i.Version, r.Title, r.Content, r.SubmittedAt };
+                       i.RevisionNumber, i.Version, r.Title, r.Content, r.SubmittedAt, r.SimulationAtMs };
         if (!string.IsNullOrWhiteSpace(search.Query))
         {
             var term = search.Query.Trim().ToLowerInvariant();
@@ -67,7 +64,7 @@ internal static class InstructionSearch
         }
         var items = await rows.OrderByDescending(r => r.SubmittedAt).ThenByDescending(r => r.Id)
             .Select(r => new { r.Id, r.Title, r.SubmitterId, r.Submitter, r.RoundId, r.RoundName, r.Status,
-                r.RevisionNumber, r.Version, r.SubmittedAt }).Take(limit + 1).ToListAsync(ct);
+                r.RevisionNumber, r.Version, r.SubmittedAt, r.SimulationAtMs }).Take(limit + 1).ToListAsync(ct);
         string? nextCursor = null;
         if (items.Count > limit)
         {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ChevronRight, Mail, MailOpen, Search, Send } from 'lucide-react'
-import type { MessageRow, MessageUser, Round } from '../../api/conference.ts'
+import type { ConferenceUserOption, MessageRow, Round } from '../../api/conference.ts'
 import { simulationStamp } from '../../api/timeline.ts'
 import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
 import { Empty, ReadState, Refresh, RoundField } from './QueryState.tsx'
@@ -35,7 +35,7 @@ export function Messages({ api, userId, rounds, canPublish }: { api: ConferenceA
   const [audience, setAudience] = useState('')
   const [tag, setTag] = useState('')
   const tags = useConferenceQuery('all-message-tags', signal => api.tags(signal, true))
-  const [sender, setSender] = useState<MessageUser | null>(null)
+  const [sender, setSender] = useState<ConferenceUserOption | null>(null)
   const { messagesChange } = useInbox()
   const senders = useConferenceQuery('message-senders', api.messageSenders, undefined, messagesChange)
   const filters = new URLSearchParams()

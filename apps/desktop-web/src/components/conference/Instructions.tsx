@@ -13,9 +13,12 @@ export function Status({ value }: { value: InstructionStatus }) {
 export function InstructionTable({ items, onSelect }: { items: InstructionRow[]; onSelect: (id: string) => void }) {
   return <div className="meeting-table-scroll"><table className="meeting-table">
     <thead><tr><th>指令</th><th>提交席位</th><th>会期</th><th>状态</th></tr></thead>
-    <tbody>{items.map(i => <tr key={i.id}>
-      <td><button className="meeting-row-link" onClick={() => onSelect(i.id)}>{i.title}</button><small>{dateTime(i.submittedAt)}</small></td>
-      <td>{i.submitter}</td><td>{i.roundName ?? '整场会议'}</td><td><Status value={i.status} /></td>
+    <tbody>{items.map(i => <tr key={i.id} className="meeting-instruction-row" onClick={() => onSelect(i.id)}>
+      <td><button type="button" className="meeting-row-link" aria-haspopup="dialog">{i.title}</button>
+        <small>{dateTime(i.submittedAt)}</small>
+        {i.simulationAtMs != null && <small>{simulationStamp(i.simulationAtMs)}</small>}</td>
+      <td>{i.submitter}</td><td>{i.roundName ?? '整场会议'}</td>
+      <td><span className="meeting-instruction-status"><Status value={i.status} /><ChevronRight size={15} aria-hidden="true" /></span></td>
     </tr>)}</tbody></table></div>
 }
 
@@ -41,11 +44,14 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState(review ? 'submitted' : '')
   const [round, setRound] = useState('')
+  const [submitter, setSubmitter] = useState('')
+  const submitters = useConferenceQuery('instruction-submitters', signal => review ? api.instructionSubmitters(signal) : Promise.resolve([]))
   const [cursors, setCursors] = useState<string[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [create, setCreate] = useState(false)
   const params = new URLSearchParams({ limit: '20' })
-  if (!review) params.set('submitterId', userId)
+  const submitterId = review ? submitter : userId
+  if (submitterId) params.set('submitterId', submitterId)
   if (query.trim()) params.set('query', query.trim())
   if (round) params.set('round', round)
   if (status) params.set('statuses', status)
@@ -54,7 +60,7 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
   const write = useWrite()
   const updated = () => { setCursors([]); list.refresh() }
   return <>
-    <div className="meeting-title"><h1>{review ? '指令批改' : '我的指令'}</h1><div><Refresh onClick={list.refresh} />
+    <div className="meeting-title"><h1>{review ? '指令批改' : '我的指令'}</h1><div><Refresh onClick={() => { list.refresh(); if (review) submitters.refresh() }} />
       {(!review || canManageIntake) && <SubmissionControl api={api} onCreate={review ? undefined : () => setCreate(true)} />}</div></div>
     <div className="meeting-tools">
       <label className="meeting-search"><Search size={15} /><input type="search" aria-label="搜索指令" placeholder="搜索标题或正文" maxLength={250}
@@ -63,7 +69,10 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
         <option value="">全部状态</option>{Object.entries(instructionStatus).map(([key, value]) => <option key={key} value={key}>{value}</option>)}</select>
       <select aria-label="筛选会期" value={round} onChange={e => { setRound(e.target.value); setCursors([]) }}>
         <option value="">全部会期</option><option value="none">未关联会期</option>{rounds.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
+      {review && <select aria-label="筛选提交者" value={submitter} onChange={e => { setSubmitter(e.target.value); setCursors([]) }}>
+        <option value="">全部提交者</option>{submitters.data?.map(s => <option key={s.userId} value={s.userId}>{s.name}</option>)}</select>}
     </div>
+    {review && submitters.error && <ReadState error={submitters.error} retry={submitters.refresh} />}
     {list.data ? <>
       {list.data.items.length ? <InstructionTable items={list.data.items} onSelect={setSelected} /> : <Empty>{review && status === 'submitted' ? '当前没有待批改的指令' : '当前条件下没有指令'}</Empty>}
       <div className="meeting-pagination"><span>共 {list.data.total} 条</span>
