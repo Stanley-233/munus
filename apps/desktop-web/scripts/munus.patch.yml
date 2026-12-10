@@ -1,0 +1,37 @@
+- id: ui-brand-official
+  disabled: true
+- id: ui-settings-models
+  config:
+    credentialOnboarding: false
+- id: ui-settings-general
+  config:
+    welcomeNoticeVersion: '2026-09-28.1'
+# The host uses its standard preset ID for new sessions and owns composition.
+- id: preset-standard
+  config:
+    id: standard
+    name: Munus 助手
+    description: 协助准备模拟联合国会议，检索会议文件并整理资料。
+    plugins:
+      - name: '@deepseek-ai/dsh-persona'
+        config:
+          prefix: 你是 Munus 模联助手。根据用户选定的会议资料回答问题、比较立场或整理笔记。检索决议草案时使用 munus-resolution-search。引用材料时标明文件与条款或页码，并区分原文和推断。
+      - name: '@deepseek-ai/dsh-skill-filesystem'
+      - name: '@deepseek-ai/dsh-tool-skill'
+      - name: '@deepseek-ai/dsh-tool-fs-search'
+        config:
+          sampleOverCapGlobResults: false
+      - name: '@deepseek-ai/dsh-tool-fs'
+      - name: '@deepseek-ai/dsh-tool-document'
+- id: agent-preset-registry
+  config:
+    default: standard
+- insert:
+    - id: munus-brand
+      name: ./brand/index.mjs
+    - id: munus-skills
+      name: '@deepseek-ai/dsh-skill-filesystem'
+      config:
+        providerName: munus
+        includeDefaultRoots: false
+        bundledSkillDir: !!js process.env.MUNUS_SKILLS_DIR

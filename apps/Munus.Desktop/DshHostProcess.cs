@@ -281,6 +281,9 @@ internal sealed class DshHostProcess : IDisposable
             return File.Exists(full) ? full : null;
         }
 
+        var packaged = Path.Combine(AppContext.BaseDirectory, "dsh-host", "scripts", "dsh-host-bridge.mjs");
+        if (File.Exists(packaged)) return packaged;
+
         foreach (var startDir in new[] { AppContext.BaseDirectory, Directory.GetCurrentDirectory() })
         {
             var found = SearchUpwards(startDir, Path.Combine("apps", "desktop-web", "scripts", "dsh-host-bridge.mjs"));
@@ -290,8 +293,7 @@ internal sealed class DshHostProcess : IDisposable
             }
         }
 
-        var packaged = Path.Combine(AppContext.BaseDirectory, "dsh-host", "dsh-host-bridge.mjs");
-        return File.Exists(packaged) ? packaged : null;
+        return null;
     }
 
     private static string? SearchUpwards(string startDirectory, string relativePath)

@@ -2,6 +2,7 @@ import { timingSafeEqual, randomBytes } from 'node:crypto'
 import { mkdirSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { loadLayeredEnv } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 
@@ -43,12 +44,13 @@ async function main() {
   const dshHome = resolveHomeDirectory()
   mkdirSync(dshHome, { recursive: true })
   process.env.DSH_HOME = dshHome
+  process.env.MUNUS_SKILLS_DIR = fileURLToPath(new URL('./skills/', import.meta.url))
 
   const environment = loadLayeredEnv('dsh')
   const { ctx, shutdown } = await runProfile({
     environment,
     profile: 'web',
-    patchFiles: [],
+    patchFiles: [fileURLToPath(new URL('./munus.patch.yml', import.meta.url))],
     args: ['--no-open', '--host', '127.0.0.1', '--port', '0'],
   })
 

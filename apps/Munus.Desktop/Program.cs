@@ -28,6 +28,7 @@ internal static class Program
     {
         var window = new PhotinoWindow()
             .SetTitle("Munus")
+            .SetIconFile(Path.Combine(AppContext.BaseDirectory, "munus.ico"))
             .Load(url);
 
         window.WaitForClose();

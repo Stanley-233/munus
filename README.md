@@ -1,10 +1,14 @@
 # Munus
 
-面向模拟联合国的 AI 原生桌面工作台。
+基于 DeepSeek Harness（DSH）的模拟联合国桌面工作台。启动后直接进入本地会话。选择存放会议文件的本地文件夹，即可让同一个 Munus 助手准备议题、整理立场文件和会议笔记。例如，问「这几版草案对资金来源的表述有什么不同？」时，助手可以调用内置的 `munus-resolution-search` Skill，列出相应文件、条款和引文。
+
+模型通过 DSH 的模型设置配置。使用远程模型时，推理需要访问对应服务。需要断网使用 Agent 时，请选择已经在本机运行的兼容模型服务。
+
+新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，点击侧栏的会议名称可展开会议面板，切换工作区或按权限管理成员和邀请。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。退出登录后，会议入口和引用候选会隐藏。代表指令的待批列表与批改属于后续功能。
 
 ## 本地开发
 
-需要 .NET 10 SDK、Node.js 24 LTS 和 pnpm 12.8.1。Windows 桌面宿主通过 Photino 使用 WebView2。
+需要 .NET 10 SDK、Node.js 26 LTS 和 pnpm 12.8.1。Windows 桌面宿主通过 Photino 使用 WebView2。
 
 在仓库根目录安装依赖并构建。
 
@@ -14,15 +18,22 @@ pnpm install --frozen-lockfile
 pnpm --dir apps/desktop-web build
 ```
 
-在三个终端中各运行一条命令。
+日常本地开发在两个终端中分别启动前端和桌面窗口。
 
 ```powershell
-dotnet run --project server/Munus.Server
 pnpm --dir apps/desktop-web dev
 dotnet run --project apps/Munus.Desktop
 ```
 
-Photino 打开 Vite 的 `http://127.0.0.1:5173`，React 改动通过 Vite HMR 更新。Vite 将 `/api` 代理到 ASP.NET 的 `http://127.0.0.1:5073`。打开桌面窗口后，「服务已连接」表示健康检查通过，也可用 PowerShell 验证。
+Photino 打开 Vite 的 `http://127.0.0.1:5173`。Vite 自动启动本机 DSH Host 并代理会话连接。Munus 随附的 Agent 配置和 Skills 位于 `apps/desktop-web/scripts`。
+
+开发联机功能时，另行启动会议服务，再用工作台侧栏的账号入口登录。Vite 将 `/api/health` 和 `/api/v1` 转发到默认的 `http://127.0.0.1:5073`。
+
+```powershell
+dotnet run --project server/Munus.Server
+```
+
+会议服务健康检查可用 PowerShell 验证。
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:5173/api/health
@@ -79,7 +90,7 @@ pnpm install --frozen-lockfile
 dotnet publish apps/Munus.Desktop -c Release -r win-x64 --self-contained true
 ```
 
-发布命令会运行 Vite 构建，并把前端放入发布目录的 `wwwroot`。从 `apps/Munus.Desktop/bin/Release/net10.0/win-x64/publish` 启动 `Munus.Desktop.exe`。Release 在本机随机端口提供静态页面。启动 `Munus.Server` 后，页面会通过 `5073` 端口检查后端连接。Debug 开发时继续使用 Vite HMR。
+发布目录中的 `wwwroot` 包含前端，`dsh-host` 包含本机 DSH Host、生产依赖和 Munus 配置。运行机器需要 Node.js 26 和 WebView2，可用 `MUNUS_NODE_PATH` 指定 Node 可执行文件。从 `apps/Munus.Desktop/bin/Release/net10.0/win-x64/publish` 启动 `Munus.Desktop.exe` 即可进入本地工作台。
 
 ## 工程结构
 

@@ -89,6 +89,7 @@ function cleanupDshGlobalsAndTags(container: HTMLElement | null): void {
 export function DshWorkbenchHost() {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -101,6 +102,7 @@ export function DshWorkbenchHost() {
     const startTask = async (): Promise<void> => {
       if (cancelled) return
       setBootError(null)
+      setReady(false)
       cleanupDshGlobalsAndTags(container)
 
       const globals = globalThis as DshWindowGlobals
@@ -155,6 +157,7 @@ export function DshWorkbenchHost() {
 
         gate.resolve()
         await runPromise
+        if (!cancelled) setReady(true)
       } catch (error) {
         gate.reject(error)
         await runPromise.catch(() => {})
@@ -187,10 +190,16 @@ export function DshWorkbenchHost() {
   return (
     <div className="munus-dsh-stage" data-testid="dsh-workbench-stage">
       <div ref={setContainer} className="munus-dsh-mount" data-testid="dsh-mount-root" />
+      {!ready && !bootError && (
+        <div className="munus-boot" role="status">
+          <img src="/munus.svg" width="40" height="40" alt="" />
+          <span>正在打开 Munus 工作台…</span>
+        </div>
+      )}
       {bootError ? (
         <div className="munus-dsh-error-overlay" role="alert">
           <div className="munus-card munus-dsh-error-card">
-            <h2 className="munus-card-title">DeepSeek Harness 启动失败</h2>
+            <h2 className="munus-card-title">Munus 本地工作台启动失败</h2>
             <p className="munus-muted-text">{bootError}</p>
             <div className="munus-row-end">
               <button
@@ -198,7 +207,7 @@ export function DshWorkbenchHost() {
                 className="munus-btn munus-btn-primary"
                 onClick={() => setAttempt((prev) => prev + 1)}
               >
-                重新连接 DSH
+                重试
               </button>
             </div>
           </div>

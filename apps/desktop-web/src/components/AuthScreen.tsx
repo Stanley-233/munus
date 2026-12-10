@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { formatApiError, type MunusClient } from '../api/munusClient.ts'
 import type { SessionResponse } from '../api/types.ts'
 
@@ -12,6 +12,7 @@ const healthLabel: Record<AuthHealthStatus, string> = {
 }
 
 interface AuthScreenProps {
+  onClose: () => void
   client: MunusClient
   sessionNotice: string | null
   pendingInviteToken: string
@@ -20,12 +21,19 @@ interface AuthScreenProps {
 }
 
 export function AuthScreen({
+  onClose,
   client,
   sessionNotice,
   pendingInviteToken,
   onDismissPendingInvite,
   onAuthenticated,
 }: AuthScreenProps) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = dialog.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
   const [mode, setMode] = useState<AuthMode>('login')
   const [health, setHealth] = useState<AuthHealthStatus>('checking')
 
@@ -122,31 +130,27 @@ export function AuthScreen({
   }
 
   return (
-    <main className="munus-auth-page" data-testid="munus-auth-screen">
+    <dialog ref={dialog} className="munus-account-dialog" aria-labelledby="munus-account-title"
+      onCancel={onClose} data-testid="munus-auth-screen">
       <section className="munus-auth-panel">
         <header className="munus-auth-header">
-          <div className="munus-auth-brand">
-            <span className="munus-brand-mark" aria-hidden="true">M</span>
-            <div>
-              <h1 className="munus-auth-title">Munus</h1>
-              <p className="munus-auth-subtitle">面向模拟联合国的 AI 原生工作台</p>
-            </div>
-          </div>
-
-          <div className={`munus-health-pill munus-health-${health}`} role="status">
-            <span className="munus-health-dot" aria-hidden="true" />
-            <span>{healthLabel[health]}</span>
-            {health === 'disconnected' ? (
-              <button
-                type="button"
-                className="munus-link-inline"
-                onClick={() => void checkServiceHealth()}
-              >
-                重试
-              </button>
-            ) : null}
-          </div>
+          <h2 id="munus-account-title" className="munus-auth-title">Munus 账号</h2>
+          <button type="button" className="munus-icon-btn" aria-label="关闭账号窗口" onClick={onClose}>×</button>
         </header>
+
+        <div className={`munus-health-pill munus-health-${health}`} role="status">
+          <span className="munus-health-dot" aria-hidden="true" />
+          <span>{healthLabel[health]}</span>
+          {health === 'disconnected' ? (
+            <button
+              type="button"
+              className="munus-link-inline"
+              onClick={() => void checkServiceHealth()}
+            >
+              重试
+            </button>
+          ) : null}
+        </div>
 
         {sessionNotice ? (
           <div className="munus-banner munus-banner-warn" role="status">
@@ -236,7 +240,7 @@ export function AuthScreen({
               disabled={submitting}
               data-testid="login-submit"
             >
-              {submitting ? '正在登录...' : '登录并进入工作台'}
+              {submitting ? '正在登录…' : '登录'}
             </button>
           </form>
         ) : (
@@ -293,11 +297,11 @@ export function AuthScreen({
               disabled={submitting}
               data-testid="register-submit"
             >
-              {submitting ? '正在注册...' : '注册并进入工作台'}
+              {submitting ? '正在注册…' : '注册账号'}
             </button>
           </form>
         )}
       </section>
-    </main>
+    </dialog>
   )
 }

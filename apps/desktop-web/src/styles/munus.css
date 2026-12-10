@@ -67,77 +67,42 @@ body {
 
 .munus-shell {
   display: flex;
-  flex-direction: column;
   width: 100%;
   height: 100%;
   overflow: hidden;
   background: var(--munus-bg-base);
 }
 
-/* Auth Screen */
-.munus-auth-page {
-  min-height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+.munus-account-dialog {
+  width: min(392px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
   box-sizing: border-box;
-  background:
-    radial-gradient(circle at top right, color-mix(in srgb, var(--munus-accent) 10%, transparent), transparent 46%),
-    var(--munus-bg-sidebar);
+  padding: 0;
+  border: 1px solid var(--munus-border);
+  border-radius: var(--dsw-radius-lg, 16px);
+  color: var(--munus-text-primary);
+  background: var(--munus-bg-layer);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.12);
+}
+
+.munus-account-dialog::backdrop {
+  background: var(--munus-bg-mask);
 }
 
 .munus-auth-panel {
-  width: 100%;
-  max-width: 440px;
-  background: var(--munus-bg-layer);
-  border: 1px solid var(--munus-border);
-  border-radius: var(--dsw-radius-lg, 16px);
-  padding: 28px;
-  box-sizing: border-box;
-  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.08);
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
+  padding: 24px;
 }
 
-.munus-auth-header {
+.munus-auth-header,
+.munus-pane-header,
+.munus-pane-footer {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
-  flex-wrap: wrap;
-}
-
-.munus-auth-brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.munus-brand-mark,
-.munus-brand-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-family: var(--munus-font-brand);
-  font-weight: 600;
-  color: var(--munus-text-inverted);
-  background: var(--munus-primary-fill);
-}
-
-.munus-brand-mark {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  font-size: 16px;
-}
-
-.munus-brand-dot {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  font-size: 12px;
 }
 
 .munus-auth-title {
@@ -148,13 +113,8 @@ body {
   line-height: 1.2;
 }
 
-.munus-auth-subtitle {
-  margin: 2px 0 0;
-  font-size: 12px;
-  color: var(--munus-text-secondary);
-}
-
 .munus-health-pill {
+  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -210,114 +170,98 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Workbench Top Bar */
-.munus-topbar {
-  flex: 0 0 auto;
-  height: 44px;
-  padding: 0 12px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  background: var(--munus-bg-sidebar);
-  border-bottom: 1px solid var(--munus-border);
-  box-sizing: border-box;
-  z-index: 20;
-}
-
-.munus-topbar-left,
-.munus-topbar-right,
-.munus-topbar-actions {
-  display: flex;
+.munus-account-action,
+.munus-pane-action {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 0;
-}
-
-.munus-topbar-brand {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  border: none;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
-  color: var(--munus-text-primary);
-  font-family: var(--munus-font-brand);
-  font-size: 14px;
-  font-weight: 600;
-  padding: 4px 6px;
-  border-radius: 8px;
-  cursor: pointer;
-}
-
-.munus-topbar-brand:hover {
-  background: var(--munus-bg-hover);
-}
-
-.munus-switcher {
-  position: relative;
-}
-
-.munus-switcher-trigger {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 280px;
-  padding: 5px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--munus-border);
-  background: var(--munus-bg-layer);
-  color: var(--munus-text-primary);
+  color: var(--munus-text-secondary);
   font: inherit;
   font-size: 13px;
-  font-weight: 500;
   cursor: pointer;
 }
 
-.munus-switcher-trigger:hover {
-  background: var(--munus-bg-hover);
+.munus-account-action {
+  max-width: 12em;
 }
 
-.munus-switcher-name {
-  overflow: hidden;
+.munus-account-action svg {
+  flex: none;
+}
+
+.munus-account-action span {
+  white-space: nowrap;
   text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow: hidden;
 }
 
-.munus-caret {
-  font-size: 11px;
-  color: var(--munus-text-tertiary);
-}
-
-.munus-nav-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: var(--munus-text-secondary);
-  font: inherit;
-  font-size: 13px;
-  font-weight: 500;
-  padding: 5px 10px;
-  border-radius: 8px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.munus-nav-btn:hover {
+.munus-account-action:hover,
+.munus-pane-action:hover {
   background: var(--munus-bg-hover);
   color: var(--munus-text-primary);
 }
 
-.munus-nav-btn.is-active {
-  background: var(--munus-bg-active);
+.munus-conference-pane {
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 min(312px, 40vw);
+  min-width: 0;
   color: var(--munus-text-primary);
+  background: var(--munus-bg-layer);
+  border-inline-start: 1px solid var(--munus-border);
+  z-index: 2;
 }
 
-.munus-user-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.munus-pane-header,
+.munus-pane-footer {
+  padding: 12px 16px;
+}
+
+.munus-pane-header {
+  border-bottom: 1px solid var(--munus-border);
+}
+
+.munus-pane-body {
+  flex: 1;
+  overflow-y: auto;
+}
+
+.munus-pane-section {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+}
+
+.munus-pane-section + .munus-pane-section,
+.munus-pane-footer {
+  border-top: 1px solid var(--munus-border);
+}
+
+.munus-pane-footer {
+  flex-wrap: wrap;
   font-size: 13px;
-  color: var(--munus-text-secondary);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+}
+
+.munus-pane-section .munus-field,
+.munus-pane-section select {
+  min-width: 0;
+  max-width: 100%;
+}
+
+@media (max-width: 800px) {
+  .munus-conference-pane {
+    position: fixed;
+    inset-block: 0;
+    inset-inline-end: 0;
+    width: min(312px, 100%);
+    box-shadow: -6px 0 24px rgba(0, 0, 0, 0.1);
+  }
 }
 
 .munus-strip {
@@ -336,15 +280,10 @@ body {
   color: var(--munus-text-primary);
 }
 
-.munus-strip-prompt {
-  background: var(--munus-bg-subtle);
-  color: var(--munus-text-secondary);
-}
-
-/* DSH Stage */
 .munus-dsh-stage {
   position: relative;
   flex: 1 1 0;
+  min-width: 0;
   min-height: 0;
   width: 100%;
   overflow: hidden;
@@ -354,6 +293,17 @@ body {
 .munus-dsh-mount {
   width: 100%;
   height: 100%;
+}
+
+.munus-boot {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: var(--munus-bg-base);
+  color: var(--munus-text-secondary);
 }
 
 .munus-dsh-error-overlay {
@@ -370,78 +320,6 @@ body {
 .munus-dsh-error-card {
   max-width: 460px;
   width: 100%;
-}
-
-/* Popover */
-.munus-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
-  width: 288px;
-  background: var(--munus-bg-layer);
-  color: var(--munus-text-primary);
-  border: 1px solid var(--munus-border-strong);
-  border-radius: var(--dsw-radius-md, 12px);
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
-  padding: 6px;
-  z-index: 40;
-}
-
-.munus-popover-heading {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--munus-text-tertiary);
-  padding: 6px 8px 4px;
-}
-
-.munus-popover-empty {
-  padding: 6px 8px;
-}
-
-.munus-popover-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-height: 220px;
-  overflow-y: auto;
-}
-
-.munus-popover-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--munus-text-primary);
-  font: inherit;
-  font-size: 13px;
-  padding: 7px 8px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.munus-popover-item:hover {
-  background: var(--munus-bg-hover);
-}
-
-.munus-popover-item.is-selected {
-  background: var(--munus-bg-active);
-  font-weight: 600;
-}
-
-.munus-popover-item-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.munus-popover-divider {
-  height: 1px;
-  background: var(--munus-border);
-  margin: 6px 4px;
 }
 
 /* Drawer & Modals */

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { MunusClient } from '../api/munusClient.ts'
 import type {
   AccountResponse,
@@ -6,11 +6,11 @@ import type {
   WorkspaceAccessResponse,
   WorkspaceResponse,
 } from '../api/types.ts'
-import { DshWorkbenchHost } from '../dsh/DshWorkbenchHost.tsx'
 import { ManagementDrawer, type ManagementTab } from './ManagementDrawer.tsx'
 import { AcceptInvitationModal, CreateWorkspaceModal } from './WorkspaceModals.tsx'
 
 interface WorkbenchShellProps {
+  onClose: () => void
   client: MunusClient
   user: AccountResponse
   workspaces: WorkspaceResponse[]
@@ -35,6 +35,7 @@ function roleLabel(workspace: WorkspaceResponse): string {
 }
 
 export function WorkbenchShell({
+  onClose,
   client,
   user,
   workspaces,
@@ -51,13 +52,10 @@ export function WorkbenchShell({
   onRefreshAccess,
   onLogout,
 }: WorkbenchShellProps) {
-  const [switcherOpen, setSwitcherOpen] = useState(false)
   const [drawerTab, setDrawerTab] = useState<ManagementTab | null>(null)
   const [showCreateModal, setShowCreateModal] = useState(false)
   const [showAcceptModal, setShowAcceptModal] = useState(false)
   const [loggingOut, setLoggingOut] = useState(false)
-
-  const switcherRef = useRef<HTMLDivElement | null>(null)
 
   const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null
   const canAdminister = Boolean(activeAccess && (activeAccess.isOwner || activeAccess.isPermissionAdministrator))
@@ -67,24 +65,6 @@ export function WorkbenchShell({
         activeAccess.isPermissionAdministrator ||
         activeAccess.permissionKeys.includes('workspace.invitations.manage')),
   )
-
-  useEffect(() => {
-    if (!switcherOpen) return
-    const handlePointerDown = (event: MouseEvent) => {
-      if (switcherRef.current && !switcherRef.current.contains(event.target as Node)) {
-        setSwitcherOpen(false)
-      }
-    }
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSwitcherOpen(false)
-    }
-    document.addEventListener('mousedown', handlePointerDown)
-    window.addEventListener('keydown', handleKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown)
-      window.removeEventListener('keydown', handleKeyDown)
-    }
-  }, [switcherOpen])
 
   const handleWorkspaceCreated = async (workspace: WorkspaceResponse) => {
     await onRefreshWorkspaces(workspace.id)
@@ -104,219 +84,80 @@ export function WorkbenchShell({
   }
 
   return (
-    <div className="munus-shell" data-testid="munus-workbench-shell">
-      <header className="munus-topbar">
-        <div className="munus-topbar-left">
-          <button
-            type="button"
-            className="munus-topbar-brand"
-            onClick={() => {
-              setDrawerTab(null)
-              setSwitcherOpen(false)
-            }}
-            title="回到 Agent 对话工作台"
-          >
-            <span className="munus-brand-dot" aria-hidden="true">M</span>
-            <span>Munus</span>
-          </button>
-
-          <div className="munus-switcher" ref={switcherRef}>
-            <button
-              type="button"
-              className="munus-switcher-trigger"
-              aria-expanded={switcherOpen}
-              onClick={() => setSwitcherOpen((open) => !open)}
-              data-testid="workspace-switcher-trigger"
-            >
-              <span className="munus-switcher-name">
-                {activeWorkspace ? activeWorkspace.name : '未加入工作区'}
-              </span>
-              {activeWorkspace ? (
-                <span className="munus-chip munus-chip-compact">{roleLabel(activeWorkspace)}</span>
-              ) : null}
-              <span className="munus-caret" aria-hidden="true">▾</span>
-            </button>
-
-            {switcherOpen ? (
-              <div className="munus-popover" role="menu" data-testid="workspace-switcher-menu">
-                <div className="munus-popover-section">
-                  <div className="munus-popover-heading">切换工作区 ({workspaces.length})</div>
-                  {workspaces.length === 0 ? (
-                    <p className="munus-muted-text munus-small-text munus-popover-empty">
-                      当前账号尚未加入任何工作区。
-                    </p>
-                  ) : (
-                    <ul className="munus-popover-list">
-                      {workspaces.map((ws) => (
-                        <li key={ws.id}>
-                          <button
-                            type="button"
-                            role="menuitem"
-                            className={`munus-popover-item${ws.id === activeWorkspaceId ? ' is-selected' : ''}`}
-                            onClick={() => {
-                              setSwitcherOpen(false)
-                              void onSelectWorkspace(ws.id)
-                            }}
-                            data-testid={`workspace-option-${ws.name}`}
-                          >
-                            <span className="munus-popover-item-name">{ws.name}</span>
-                            <span className="munus-chip munus-chip-compact">{roleLabel(ws)}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-
-                <div className="munus-popover-divider" />
-
-                <div className="munus-popover-actions">
-                  <button
-                    type="button"
-                    role="menuitem"
-                    className="munus-popover-item"
-                    onClick={() => {
-                      setSwitcherOpen(false)
-                      setShowAcceptModal(true)
-                    }}
-                    data-testid="open-accept-invitation-btn"
-                  >
-                    接受邀请加入工作区
-                  </button>
-                  {user.isInstanceAdministrator ? (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="munus-popover-item"
-                      onClick={() => {
-                        setSwitcherOpen(false)
-                        setShowCreateModal(true)
-                      }}
-                      data-testid="open-create-workspace-btn"
-                    >
-                      + 创建新工作区
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-          </div>
-
-          {activeWorkspace && !accessLoading ? (
-            <div className="munus-topbar-actions">
-              {canAdminister ? (
-                <>
-                  <button
-                    type="button"
-                    className={`munus-nav-btn${drawerTab === 'members' ? ' is-active' : ''}`}
-                    onClick={() => setDrawerTab('members')}
-                    data-testid="nav-members-btn"
-                  >
-                    成员与管理员
-                  </button>
-                  <button
-                    type="button"
-                    className={`munus-nav-btn${drawerTab === 'groups' ? ' is-active' : ''}`}
-                    onClick={() => setDrawerTab('groups')}
-                    data-testid="nav-groups-btn"
-                  >
-                    组与权限
-                  </button>
-                </>
-              ) : null}
-              {canManageInvitations ? (
-                <button
-                  type="button"
-                  className={`munus-nav-btn${drawerTab === 'invitations' ? ' is-active' : ''}`}
-                  onClick={() => setDrawerTab('invitations')}
-                  data-testid="nav-invitations-btn"
-                >
-                  邀请管理
-                </button>
-              ) : null}
-            </div>
-          ) : null}
-        </div>
-
-        <div className="munus-topbar-right">
-          <div className="munus-user-pill" data-testid="current-user-pill">
-            <span>{user.username}</span>
-            {user.isInstanceAdministrator ? (
-              <span className="munus-chip munus-chip-accent">实例管理员</span>
-            ) : null}
-          </div>
-          <button
-            type="button"
-            className="munus-btn munus-btn-ghost munus-btn-sm"
-            onClick={() => void handleLogoutClick()}
-            disabled={loggingOut}
-            data-testid="logout-btn"
-          >
-            {loggingOut ? '退出中...' : '退出登录'}
-          </button>
-        </div>
+    <aside className="munus-conference-pane" aria-labelledby="munus-conference-title" data-testid="munus-workbench-shell">
+      <header className="munus-pane-header">
+        <h2 id="munus-conference-title" className="munus-card-title">会议工作区</h2>
+        <button type="button" className="munus-icon-btn" aria-label="收起会议面板" onClick={onClose}>×</button>
       </header>
-
-      {workspaceBanner ? (
-        <div className="munus-strip munus-strip-info" role="status">
-          <span>{workspaceBanner}</span>
-          <button type="button" className="munus-link-inline" onClick={onDismissBanner}>
-            关闭
-          </button>
-        </div>
-      ) : null}
-
-      {pendingInviteToken ? (
-        <div className="munus-strip munus-strip-info" role="status" data-testid="pending-invite-strip">
-          <span>检测到待接受的工作区邀请链接，可立即确认加入工作区。</span>
-          <div className="munus-row-gap">
-            <button
-              type="button"
-              className="munus-btn munus-btn-primary munus-btn-sm"
-              onClick={() => setShowAcceptModal(true)}
-              data-testid="open-pending-invite-btn"
-            >
-              接受此邀请
-            </button>
-            <button
-              type="button"
-              className="munus-link-inline"
-              onClick={onClearPendingInvite}
-              data-testid="dismiss-pending-invite-btn"
-            >
-              忽略
+      <div className="munus-pane-body">
+        {activeWorkspace && (
+          <section className="munus-pane-section">
+            <label className="munus-field">
+              <span className="munus-field-label">当前会议</span>
+              <select className="munus-input" value={activeWorkspace.id} data-testid="workspace-switcher-trigger"
+                onChange={event => void onSelectWorkspace(event.target.value)}>
+                {workspaces.map(ws => <option key={ws.id} value={ws.id}>{ws.name}</option>)}
+              </select>
+            </label>
+            <p className="munus-muted-text munus-small-text">
+              {accessLoading ? '正在读取会议权限…' : activeAccess ? `${roleLabel(activeWorkspace)} · 在对话中输入 @会议 可引用此会议。` : '会议权限暂不可用。'}
+            </p>
+            {canAdminister && (
+              <>
+                <button type="button" className="munus-pane-action" onClick={() => setDrawerTab('members')} data-testid="nav-members-btn">成员与管理员</button>
+                <button type="button" className="munus-pane-action" onClick={() => setDrawerTab('groups')} data-testid="nav-groups-btn">用户组与权限</button>
+              </>
+            )}
+            {canManageInvitations && (
+              <button type="button" className="munus-pane-action" onClick={() => setDrawerTab('invitations')} data-testid="nav-invitations-btn">邀请管理</button>
+            )}
+          </section>
+        )}
+        {workspaceBanner ? (
+          <div className="munus-strip munus-strip-info" role="status">
+            <span>{workspaceBanner}</span>
+            <button type="button" className="munus-link-inline" onClick={onDismissBanner}>
+              关闭
             </button>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      {workspaces.length === 0 ? (
-        <div className="munus-strip munus-strip-prompt" role="status" data-testid="empty-workspace-strip">
-          <span>当前账号尚未加入工作区，可接受工作区邀请或由实例管理员创建工作区。</span>
-          <div className="munus-row-gap">
-            <button
-              type="button"
-              className="munus-btn munus-btn-secondary munus-btn-sm"
-              onClick={() => setShowAcceptModal(true)}
-              data-testid="empty-accept-invitation-btn"
-            >
-              接受邀请
-            </button>
-            {user.isInstanceAdministrator ? (
+        {pendingInviteToken ? (
+          <div className="munus-strip munus-strip-info" role="status" data-testid="pending-invite-strip">
+            <span>检测到待接受的工作区邀请链接，可立即确认加入工作区。</span>
+            <div className="munus-row-gap">
               <button
                 type="button"
                 className="munus-btn munus-btn-primary munus-btn-sm"
-                onClick={() => setShowCreateModal(true)}
+                onClick={() => setShowAcceptModal(true)}
+                data-testid="open-pending-invite-btn"
               >
-                创建工作区
+                接受此邀请
               </button>
-            ) : null}
+              <button
+                type="button"
+                className="munus-link-inline"
+                onClick={onClearPendingInvite}
+                data-testid="dismiss-pending-invite-btn"
+              >
+                忽略
+              </button>
+            </div>
           </div>
-        </div>
-      ) : null}
+        ) : null}
 
-      <DshWorkbenchHost />
-
+        <section className="munus-pane-section">
+          {workspaces.length === 0 && <p className="munus-muted-text" data-testid="empty-workspace-strip">你还没有加入会议工作区。</p>}
+          <button type="button" className="munus-pane-action" onClick={() => setShowAcceptModal(true)} data-testid="open-accept-invitation-btn">通过邀请加入会议</button>
+          {user.isInstanceAdministrator &&
+            <button type="button" className="munus-pane-action" onClick={() => setShowCreateModal(true)} data-testid="open-create-workspace-btn">创建工作区</button>}
+        </section>
+      </div>
+      <footer className="munus-pane-footer">
+        <span data-testid="current-user-pill">{user.username}{user.isInstanceAdministrator && ' · 实例管理员'}</span>
+        <button type="button" className="munus-btn munus-btn-ghost munus-btn-sm" disabled={loggingOut}
+          onClick={() => void handleLogoutClick()} data-testid="logout-btn">{loggingOut ? '正在退出…' : '退出登录'}</button>
+      </footer>
       {drawerTab && activeWorkspace && activeAccess ? (
         <ManagementDrawer
           key={activeWorkspace.id}
@@ -347,6 +188,6 @@ export function WorkbenchShell({
           onAccepted={handleInvitationAccepted}
         />
       ) : null}
-    </div>
+    </aside>
   )
 }

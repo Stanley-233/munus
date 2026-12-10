@@ -2,12 +2,14 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <ApplicationIcon>munus.ico</ApplicationIcon>
     <TargetFramework>net10.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
+    <None Update="munus.ico" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Photino.NET" Version="4.0.16" />
     <PackageReference Include="Velopack" Version="1.2.161" />
   </ItemGroup>
@@ -34,6 +36,14 @@
                CopyToOutputDirectory="PreserveNewest"
                CopyToPublishDirectory="PreserveNewest" />
     </ItemGroup>
+  </Target>
+
+  <Target Name="PublishDshHost" AfterTargets="Publish" Condition="'$(Configuration)' != 'Debug'">
+    <PropertyGroup>
+      <DshHostOutput>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(PublishDir)', 'dsh-host'))</DshHostOutput>
+    </PropertyGroup>
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.."
+          Command="pnpm --filter desktop-web deploy --legacy --prod --node-linker hoisted --force --yes &quot;$(DshHostOutput)&quot;" />
   </Target>
 
 </Project>
