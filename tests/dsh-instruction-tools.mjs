@@ -46,10 +46,14 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     const agent = ctx.agents.get(sessionId)
     agent.model.select({ provider: 'munus-test', model: 'scripted' })
     const tools = ['list_instruction', 'get_instruction', 'submit_instruction', 'resubmit_instruction', 'review_instruction']
+    const designTools = ['list_instruction_templates', 'get_instruction_template', 'list_message_tags', 'list_messages', 'get_message',
+      'publish_instruction_template', 'archive_instruction_template', 'set_default_instruction_template', 'manage_message_tag', 'publish_message', 'list_message_recipients']
+    let designCatalog
     let steps, catalogs, beforeReply
     const outcomes = new Map()
     ctx.on('tools/result', (exec, result) => outcomes.set(exec.name, result))
     ctx.on('llm/stream', async function* (options) {
+      designCatalog = options.tools.map(tool => tool.name).filter(name => designTools.includes(name)).sort()
       catalogs.push(options.tools.map(tool => tool.name).filter(name => tools.includes(name)).sort())
       const next = steps.shift()
       if (beforeReply) { beforeReply(); beforeReply = undefined }
@@ -121,8 +125,50 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
       const counts = await request(chair.accessToken, 'GET', '/workspaces/' + room.id + '/instructions/search?query=Stale+call&mode=count')
       assert.equal(counts.total, 0)
     }
+    select(chair)
+    const definition = { name: '照会', titleMode: 'fixed', titlePattern: '【{席位}】{subject}',
+      fields: [{ key: 'subject', label: '事由', description: '简述来函目的。', kind: 'text', required: true },
+        { key: 'field1', label: 'field1', kind: 'text' }] }
+    await prompt(['publish_instruction_template', { definition }], ['manage_message_tag', { action: 'create', name: '简报' }])
+    assert.deepEqual(designCatalog, [...designTools].sort())
+    const template = outcomes.get('publish_instruction_template').value
+    const tag = outcomes.get('manage_message_tag').value
+    assert.ok(template.id && tag.id)
+    await prompt(['publish_message', { title: '每日简报', content: '议程安排', tagIds: [tag.id], audience: 'conference' }])
+    const message = outcomes.get('publish_message').value
+    select(delegate)
+    await prompt(['get_instruction_template', { id: template.id }], ['list_messages', { tagId: tag.id }], ['get_message', { id: message.id }])
+    assert.ok(!designCatalog.includes('publish_instruction_template') && !designCatalog.includes('manage_message_tag'))
+    assert.equal(outcomes.get('get_instruction_template').value.definition.name, '照会')
+    assert.equal(outcomes.get('get_instruction_template').value.definition.fields[0].description, '简述来函目的。')
+    assert.equal(outcomes.get('list_messages').value.items[0].id, message.id)
+    assert.equal(outcomes.get('get_message').value.tags[0].id, tag.id)
+    await prompt(['submit_instruction', { templateId: template.id, templateVersion: 1, fieldValues: { subject: '延长会期' } }])
+    assert.ok(outcomes.get('submit_instruction').value.id)
+    select(chair)
+    await prompt(['get_instruction_template', { id: template.id }])
+    const current = outcomes.get('get_instruction_template').value
+    const updatedDefinition = { ...current.definition, titlePattern: '【{席位简称}】{席位} · {会期}：{field1} / field{1}',
+      fields: current.definition.fields.map(f => f.key === 'field1'
+        ? { ...f, label: '议题', required: true, description: '填写讨论的议题全称。' } : f) }
+    await prompt(['publish_instruction_template', { id: template.id, expectedVersion: current.version, definition: updatedDefinition }])
+    const update = outcomes.get('publish_instruction_template')
+    assert.ok(update.value, JSON.stringify(update.error))
+    assert.equal(update.value.version, current.version + 1)
+    select(delegate)
+    await prompt(['get_instruction_template', { id: template.id }])
+    const revisedTemplate = outcomes.get('get_instruction_template').value
+    assert.deepEqual(revisedTemplate.definition.fields.map(f => f.label), ['事由', '议题'])
+    assert.equal(revisedTemplate.definition.fields[1].description, '填写讨论的议题全称。')
+    await prompt(['submit_instruction', { templateId: template.id, templateVersion: revisedTemplate.version, fieldValues: { subject: '大会', field1: '预算' } }])
+    await prompt(['get_instruction', { id: outcomes.get('submit_instruction').value.id }])
+    assert.equal(outcomes.get('get_instruction').value.revisions[0].title, '【FR】France · 整场会议：预算 / 预算')
+    select(chair)
+    await prompt(['archive_instruction_template', { id: template.id }])
+    assert.ok(outcomes.get('archive_instruction_template').value.archived)
     unbind()
     assert.deepEqual(await prompt(), [])
+    assert.deepEqual(designCatalog, [])
   } finally {
     unbind?.()
     globalThis.fetch = nativeFetch

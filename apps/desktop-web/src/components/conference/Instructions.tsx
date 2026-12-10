@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
 import { instructionStatus, type InstructionDetail, type InstructionRow, type InstructionStatus, type Round } from '../../api/conference.ts'
 import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
-import { Empty, ReadState, Refresh, RoundField } from './QueryState.tsx'
+import { Empty, ReadState, Refresh } from './QueryState.tsx'
+import { InstructionForm } from './InstructionForm.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
 
 export function Status({ value }: { value: InstructionStatus }) {
@@ -54,18 +55,10 @@ export function Instructions({ api, rounds, userId, review }: { api: ConferenceA
     {selected && <InstructionReader api={api} id={selected} userId={userId} review={review}
       onClose={() => setSelected(null)} onUpdated={updated} />}
     {create && <MeetingDialog title="提交指令" busy={write.busy} onClose={() => setCreate(false)}>
-      <form className="meeting-form" onSubmit={e => {
-        const field = formValues(e)
-        void write.run(async () => { await api.submit({ title: field('title'), content: field('content'), roundId: field('roundId') || null }); setCreate(false); updated() })
-      }}>
-        <InstructionFields /><RoundField rounds={rounds} />
-        {write.error && <p role="alert">{write.error}</p>}<button className="meeting-primary" disabled={write.busy}>提交指令</button>
-      </form></MeetingDialog>}
+      <InstructionForm api={api} rounds={rounds} busy={write.busy} error={write.error} submit={(body, roundId) => {
+        void write.run(async () => { await api.submit({ ...body, roundId }); setCreate(false); updated() })
+      }} /></MeetingDialog>}
   </>
-}
-function InstructionFields({ title, content }: { title?: string; content?: string }) {
-  return <><label>标题<input name="title" required maxLength={250} defaultValue={title} /></label>
-    <label>指令正文<textarea name="content" required maxLength={100000} rows={6} defaultValue={content} /></label></>
 }
 export function InstructionReader({ api, id, userId, review, onClose, onUpdated }: {
   api: ConferenceApi; id: string; userId: string; review: boolean; onClose: () => void; onUpdated: () => void
@@ -75,6 +68,7 @@ export function InstructionReader({ api, id, userId, review, onClose, onUpdated 
   const [edit, setEdit] = useState(false)
   const [decision, setDecision] = useState('approved')
   const item = detail.data
+  const priorRound = item?.roundName ?? undefined
   const latest = item?.revisions.at(-1)
   const save = (operation: () => Promise<unknown>) => write.run(async () => {
     await operation(); setEdit(false); detail.refresh(); onUpdated()
@@ -82,10 +76,8 @@ export function InstructionReader({ api, id, userId, review, onClose, onUpdated 
   return <MeetingDialog title={latest?.title ?? '指令详情'} busy={write.busy} onClose={onClose}>
     {item && latest ? <>
       <div className="meeting-detail-meta"><Status value={item.status} /><span>第 {latest.number} 版 · {dateTime(latest.submittedAt)}</span></div>
-      {edit ? <form className="meeting-form" onSubmit={e => {
-        const field = formValues(e)
-        void save(() => api.revise(id, { expectedVersion: item.version, title: field('title'), content: field('content'), type: latest.type }))
-      }}><InstructionFields title={latest.title} content={latest.content} /><button className="meeting-primary" disabled={write.busy}>重新提交</button></form> :
+      {edit ? <InstructionForm api={api} prior={latest} priorRound={priorRound} busy={write.busy}
+        submit={body => void save(() => api.revise(id, { ...body, expectedVersion: item.version }))} /> :
         <p className="meeting-prose">{latest.content}</p>}
       {!edit && item.status === 'returned' && item.submitterId === userId &&
         <button className="meeting-secondary" onClick={() => setEdit(true)}>修改并重提</button>}

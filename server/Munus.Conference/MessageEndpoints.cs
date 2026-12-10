@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Persistence;
 
-namespace Munus.Workspaces;
+namespace Munus.Conference;
 
 internal static class MessageEndpoints
 {
@@ -38,10 +38,13 @@ internal static class MessageEndpoints
             .Select(u => new { UserId = u.Id, Name = u.UserName }).ToArrayAsync(ct));
     }
 
-    private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, Guid? senderId, string? audience, string? query,
+    private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, Guid? senderId, string? audience, string? query, Guid? tagId, int? limit, int? offset,
         HttpContext http, TimeProvider clock, PlatformDb db, CancellationToken ct)
     {
         var messages = VisibleMessages(workspaceId, http.ActorId(), clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
+        if (tagId != null) messages = messages.Where(m => db.Set<MessageTagLink>().Any(l =>
+            l.ConferenceId == workspaceId && l.MessageId == m.Id && l.TagId == tagId));
+        if (limit is < 1 or > 100 || offset is < 0) return TypedResults.BadRequest("无效的分页参数。");
         if (roundId != null) messages = messages.Where(x => x.RoundId == roundId);
         if (senderId != null) messages = messages.Where(x => x.SenderId == senderId);
         if (audience != null)
@@ -56,9 +59,14 @@ internal static class MessageEndpoints
             var pattern = "%" + term.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
             messages = messages.Where(m => EF.Functions.Like(m.Title, pattern, "!") || EF.Functions.Like(m.Content, pattern, "!"));
         }
-        return TypedResults.Ok(await (from m in messages join u in db.Users on m.SenderId equals u.Id
+        var result = from m in messages join u in db.Users on m.SenderId equals u.Id
             orderby m.CreatedAt descending, m.Id
-            select new { m.Id, m.RoundId, m.Title, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.IsBroadcast }).ToArrayAsync(ct));
+            select new { m.Id, m.RoundId, m.Title, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.IsBroadcast,
+                tags = (from link in db.Set<MessageTagLink>() join tag in db.Set<MessageTag>()
+                    on new { link.ConferenceId, Id = link.TagId } equals new { tag.ConferenceId, tag.Id }
+                    where link.ConferenceId == m.ConferenceId && link.MessageId == m.Id orderby tag.Name
+                    select new { tag.Id, tag.Name, tag.Archived }).ToArray() };
+        return TypedResults.Ok(await result.Skip(offset ?? 0).Take(limit ?? int.MaxValue).ToArrayAsync(ct));
     }
 
     private static async Task<IResult> GetAsync(Guid workspaceId, Guid id, HttpContext http,
@@ -75,13 +83,21 @@ internal static class MessageEndpoints
             ? await db.MessageRecipients.Where(x => x.ConferenceId == workspaceId && x.MessageId == id)
                 .OrderBy(x => x.UserId).Select(x => new { x.UserId, x.ReadableAt }).ToArrayAsync(ct)
             : null;
-        return TypedResults.Ok(new { message.Id, message.RoundId, message.Title, message.Content,
+        var tags = await (from link in db.Set<MessageTagLink>() join tag in db.Set<MessageTag>()
+            on new { link.ConferenceId, Id = link.TagId } equals new { tag.ConferenceId, tag.Id }
+            where link.ConferenceId == workspaceId && link.MessageId == id orderby tag.Name
+            select new { tag.Id, tag.Name, tag.Archived }).ToArrayAsync(ct);
+        return TypedResults.Ok(new { tags, message.Id, message.RoundId, message.Title, message.Content,
             message.SenderId, message.SenderName, message.CreatedAt, message.IsBroadcast, recipients });
     }
 
     private static async Task<IResult> PublishAsync(Guid workspaceId, PublishMessageRequest request, HttpContext http,
         PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
+        var tagIds = request.TagIds ?? [];
+        if (tagIds.Length > 50 || tagIds.Distinct().Count() != tagIds.Length || (tagIds.Length > 0 &&
+            await db.Set<MessageTag>().CountAsync(t => t.ConferenceId == workspaceId && !t.Archived && tagIds.Contains(t.Id), ct) != tagIds.Length))
+            return TypedResults.BadRequest("请选择本会议中启用的标签。");
         var recipients = request.Recipients ?? [];
         if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 250 ||
             string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 100_000)
@@ -102,6 +118,7 @@ internal static class MessageEndpoints
             CreatedAt = now, IsBroadcast = request.Audience == "conference", Title = request.Title.Trim(),
             Content = request.Content, SenderId = http.ActorId() };
         db.Messages.Add(message);
+        db.AddRange(tagIds.Select(id => new MessageTagLink(workspaceId, message.Id, id)));
         db.MessageRecipients.AddRange(recipients.Select(r =>
             new MessageRecipient(workspaceId, message.Id, r.UserId, r.ReadableAt ?? now)));
         audit.Record(workspaceId, "message.published", "message", message.Id);
@@ -127,5 +144,5 @@ internal static class MessageEndpoints
 }
 
 public sealed record PublishMessageRequest(Guid? RoundId, string? Audience, string? Title, string? Content,
-    RecipientRequest[]? Recipients);
+    RecipientRequest[]? Recipients, Guid[]? TagIds);
 public sealed record RecipientRequest(Guid UserId, long? ReadableAt);

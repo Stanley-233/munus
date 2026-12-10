@@ -58,6 +58,9 @@ export function Rounds({ api, rounds, refresh, canAdvance }: { api: ConferenceAp
   </>
 }
 const actionLabels: Record<string, string> = {
+  'instruction-template.published': '发布指令模板', 'instruction-template.archived': '归档指令模板',
+  'instruction-template.default': '设置默认指令模板', 'message-tag.created': '新建消息标签',
+  'message-tag.renamed': '修改消息标签', 'message-tag.archived': '归档消息标签',
   'conference.created': '创建会议', 'conference.owner-transferred': '移交会议所有权',
   'round.started': '开始会期', 'instruction.submitted': '提交指令', 'instruction.resubmitted': '重新提交指令',
   'instruction.reviewed': '批改指令', 'message.published': '发布消息', 'message.revoked': '撤回消息',

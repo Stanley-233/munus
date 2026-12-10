@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { formatApiError, MunusClient } from './api/munusClient.ts'
 import type {
   AccountResponse,
@@ -31,7 +31,7 @@ function clearInviteQueryParam(): void {
 
 type Surface = 'chat' | 'conference' | 'admin'
 function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface: (next: Surface) => void }) {
-  const client = useMemo(() => new MunusClient(), [])
+  const client = useMemo(() => MunusClient.forWindow(), [])
   const [pendingInviteToken, setPendingInviteToken] = useState<string>(() => readInviteTokenFromLocation())
   const [requestedConference, setRequestedConference] = useState(() => new URLSearchParams(window.location.search).get('view') === 'conference')
   const [authOpen, setAuthOpen] = useState(() => Boolean(pendingInviteToken) || requestedConference)
@@ -119,12 +119,14 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
         null
 
       if (!selected) {
+        client.rememberWorkspace(undefined)
         setActiveWorkspaceId(null)
         setAccessRecord(null)
         setAccessLoading(false)
         return
       }
 
+      client.rememberWorkspace(selected.id)
       setActiveWorkspaceId(selected.id)
       setAccessLoading(true)
       try {
@@ -141,24 +143,52 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
   )
 
   const handleAuthenticated = useCallback(
-    async (session: SessionResponse, source: 'login' | 'register') => {
+    async (session: SessionResponse, source: 'login' | 'register' | 'resume') => {
       client.setSession(session.accessToken)
       setSessionNotice(null)
       setWorkspaceBanner(null)
-      try {
-        await loadWorkspaceContext()
-        setUser(session.user)
-        setExpiresAt(session.expiresAt)
-        setAuthOpen(false)
-        if (pendingInviteToken || requestedConference || source === 'register') setSurface('conference')
-        setRequestedConference(false)
-      } catch (err) {
-        client.setSession(null)
-        throw err
+      setWorkspaces([])
+      setAccessRecord(null)
+      setActiveWorkspaceId(null)
+      setUser(session.user)
+      setExpiresAt(session.expiresAt)
+      setAuthOpen(false)
+      if (pendingInviteToken || requestedConference || source === 'register') setSurface('conference')
+      setRequestedConference(false)
+      const loading = loadWorkspaceContext(client.preferredWorkspaceId)
+      const request = accessRequest.current
+      try { await loading } catch (err) {
+        if (request === accessRequest.current) setWorkspaceBanner(formatApiError(err, '读取会议列表失败。'))
       }
     },
     [client, loadWorkspaceContext, pendingInviteToken, requestedConference, setSurface],
   )
+
+  const applyRestoredSession = useEffectEvent((session: SessionResponse) => handleAuthenticated(session, 'resume'))
+  useEffect(() => {
+    const controller = new AbortController()
+    let pending = false
+    const restore = async () => {
+      if (pending || client.hasSession()) return
+      pending = true
+      try {
+        const session = await client.resumeSession(controller.signal)
+        if (session && !controller.signal.aborted) await applyRestoredSession(session)
+      } catch {
+        // Keep the window binding when the conference server is temporarily unavailable.
+      } finally { pending = false }
+    }
+    void restore()
+    window.addEventListener('online', restore)
+    window.addEventListener('focus', restore)
+    window.addEventListener(accountEvent, restore)
+    return () => {
+      controller.abort()
+      window.removeEventListener('online', restore)
+      window.removeEventListener('focus', restore)
+      window.removeEventListener(accountEvent, restore)
+    }
+  }, [client])
 
   const handleWorkspaceJoined = useCallback(
     async (workspace: JoinedWorkspaceResponse) => {
@@ -172,6 +202,7 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
   const handleSelectWorkspace = useCallback(
     async (workspaceId: string) => {
       const request = ++accessRequest.current
+      client.rememberWorkspace(workspaceId)
       setActiveWorkspaceId(workspaceId)
       setAccessRecord(null)
       setAccessLoading(true)

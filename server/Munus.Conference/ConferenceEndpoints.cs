@@ -7,7 +7,7 @@ using Munus.Authorization;
 using Munus.Persistence;
 using Munus.Plugin.Abstractions;
 
-namespace Munus.Workspaces;
+namespace Munus.Conference;
 
 public static class ConferenceEndpoints
 {
@@ -18,6 +18,8 @@ public static class ConferenceEndpoints
 
     public static void AddConferencePermissions(this IServiceCollection services)
     {
+        services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageInstructionTemplates, "管理指令模板", "发布、更新、归档指令模板及设置默认模板。"));
+        services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageMessageTemplates, "管理消息模板", "创建、改名或归档本会的消息标签。"));
         services.AddSingleton(new PermissionDefinition(Review, "批改指令", "查看全会指令、回复代表并记录内部备注。"));
         services.AddSingleton(new PermissionDefinition(ManageRounds, "推进会期", "开始本场会议的下一会期。"));
         services.AddSingleton(new PermissionDefinition(Publish, "发布会议消息", "发布公开消息和非对称消息，撤回自己发布的消息。"));
@@ -32,6 +34,7 @@ public static class ConferenceEndpoints
         rounds.MapGet("", (Guid workspaceId, PlatformDb db, CancellationToken ct) =>
             db.Rounds.Where(x => x.ConferenceId == workspaceId).OrderBy(x => x.Number).ToArrayAsync(ct));
         rounds.MapPost("", AdvanceAsync).RequireWorkspacePermission(ManageRounds);
+        workspace.MapDesignEndpoints();
         workspace.MapInstructionEndpoints();
         workspace.MapMessageEndpoints();
         workspace.MapGet("/audit", ListAuditAsync).RequireWorkspacePermission(ReadAudit).WithTags("Audit");

@@ -83,24 +83,27 @@ public static class WorkspaceEndpoints
                              orderby user.UserName
                              select new WorkspaceMemberResponse(user.Id, user.UserName!,
                                  workspace.OwnerId == user.Id, member.IsPermissionAdministrator, member.Representation,
-                                 member.RoleName)).ToArrayAsync(ct);
+                                 member.RoleName, member.SeatShortName)).ToArrayAsync(ct);
         return TypedResults.Ok(members);
     }
 
     private static async Task<IResult> SetSeatAsync(Guid workspaceId, Guid userId, SeatRequest request,
         PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
-        if (request.Representation?.Length > 150 || request.RoleName?.Length > 150)
+        if (request.Representation?.Length > 150 || request.RoleName?.Length > 150 || request.SeatShortName?.Length > 150)
             return TypedResults.BadRequest("Seat labels must be at most 150 characters.");
         var member = await db.Members.FindAsync([workspaceId, userId], ct);
         if (member == null) return TypedResults.NotFound();
         var representation = string.IsNullOrWhiteSpace(request.Representation) ? null : request.Representation.Trim();
+        var seatShortName = request.SeatShortName?.Trim() ?? member.SeatShortName;
+        if (seatShortName == "") seatShortName = null;
         var role = string.IsNullOrWhiteSpace(request.RoleName) ? null : request.RoleName.Trim();
-        if (member.Representation != representation || member.RoleName != role)
+        if (member.Representation != representation || member.SeatShortName != seatShortName || member.RoleName != role)
         {
             member.Representation = representation;
+            member.SeatShortName = seatShortName;
             member.RoleName = role;
-            audit.Record(workspaceId, "member.seat-changed", "member", userId, details: new { representation, role });
+            audit.Record(workspaceId, "member.seat-changed", "member", userId, details: new { representation, seatShortName, role });
             await db.SaveChangesAsync(ct);
         }
         return TypedResults.NoContent();
@@ -111,5 +114,5 @@ public sealed record CreateWorkspaceRequest(string? Name);
 public sealed record WorkspaceResponse(
     Guid Id, string Name, Guid OwnerId, bool IsOwner, bool IsPermissionAdministrator);
 public sealed record WorkspaceMemberResponse(Guid UserId, string Username, bool IsOwner, bool IsPermissionAdministrator,
-    string? Representation, string? RoleName);
-public sealed record SeatRequest(string? Representation, string? RoleName);
+    string? Representation, string? RoleName, string? SeatShortName);
+public sealed record SeatRequest(string? Representation, string? RoleName, string? SeatShortName);

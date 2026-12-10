@@ -24,11 +24,15 @@ export interface WorkspaceAccessResponse {
   permissionKeys: string[]
 }
 
-export interface WorkspaceMemberResponse {
+export interface SeatDetails {
+  representation: string | null
+  seatShortName: string | null
+  roleName: string | null
+}
+
+export interface WorkspaceMemberResponse extends SeatDetails {
   userId: string
   username: string
-  representation: string | null
-  roleName: string | null
   isOwner: boolean
   isPermissionAdministrator: boolean
 }

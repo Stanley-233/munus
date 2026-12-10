@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Persistence;
 
-namespace Munus.Workspaces;
+namespace Munus.Conference;
 
 internal static class InstructionEndpoints
 {
@@ -36,8 +37,12 @@ internal static class InstructionEndpoints
         if (member is null) return TypedResults.Forbid();
         var round = await db.Rounds.Where(r => r.ConferenceId == workspaceId).OrderByDescending(r => r.Number)
             .Select(r => new { r.Id, r.Name }).FirstOrDefaultAsync(ct);
-        return TypedResults.Ok(new { userId, member.Representation, member.RoleName, round,
-            canReview = await CanReviewAsync(workspaceId, userId, access, ct) });
+        var membership = await access.FindAsync(workspaceId, userId, ct);
+        if (membership == null) return TypedResults.Forbid();
+        var permissionKeys = await access.EffectivePermissionsAsync(membership, ct);
+        var username = await db.Users.Where(u => u.Id == userId).Select(u => u.UserName).SingleAsync(ct);
+        return TypedResults.Ok(new { userId, username, permissionKeys, member.Representation, member.SeatShortName, member.RoleName, round,
+            canReview = permissionKeys.Contains(ConferenceEndpoints.Review) });
     }
 
     private static async Task<IResult> ListAsync(Guid workspaceId, string? status, Guid? roundId,
@@ -75,22 +80,21 @@ internal static class InstructionEndpoints
                 x.Version <= item.Version && (canReview || !x.IsInternalOnly))
             .OrderBy(x => x.Version).Select(x => new ReviewResponse(x.Id, x.RevisionNumber, x.ReviewerId,
                 x.FromStatus, x.ToStatus, x.Feedback, canReview ? x.InternalNote : null, x.CreatedAt)).ToArrayAsync(ct);
-        return TypedResults.Ok(new { item.Id, item.ConferenceId, item.RoundId, item.SubmitterId,
+        var roundName = item.RoundId is Guid roundId ? (await db.Rounds.FindAsync([workspaceId, roundId], ct))?.Name : null;
+        return TypedResults.Ok(new { item.Id, item.ConferenceId, item.RoundId, roundName, item.SubmitterId,
             item.CreatedAt, item.Status, item.Version, item.RevisionNumber, revisions, reviews });
     }
 
     private static async Task<IResult> SubmitAsync(Guid workspaceId, SubmitInstructionRequest request,
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
-        if (!ValidText(request.Title, request.Content, request.Type))
-            return TypedResults.BadRequest("Provide a title and content within their limits.");
         if (!await ConferenceEndpoints.RoundExistsAsync(db, workspaceId, request.RoundId, ct))
             return TypedResults.BadRequest("Unknown round in this conference.");
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var item = new Instruction { ConferenceId = workspaceId, RoundId = request.RoundId,
             SubmitterId = http.ActorId(), CreatedAt = now };
         db.Instructions.Add(item);
-        AddRevision(db, item, request.Title!, request.Content!, request.Type, now);
+        if (await AddRevisionAsync(db, item, request, null, now, ct) is { } error) return error;
         audit.Record(workspaceId, "instruction.submitted", "instruction", item.Id, details: new { revision = 1 });
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/workspaces/{workspaceId}/instructions/{item.Id}", item);
@@ -105,12 +109,11 @@ internal static class InstructionEndpoints
         if (item == null) return TypedResults.NotFound();
         if (item.Version != request.ExpectedVersion || item.Status != InstructionStatus.Returned)
             return TypedResults.Conflict("Refresh the instruction. Only the current returned version can be resubmitted.");
-        if (!ValidText(request.Title, request.Content, request.Type))
-            return TypedResults.BadRequest("Provide a title and content within their limits.");
+        var previous = await db.InstructionRevisions.FindAsync([workspaceId, id, item.RevisionNumber], ct);
         item.Status = InstructionStatus.Submitted;
         item.RevisionNumber++;
         item.Version++;
-        AddRevision(db, item, request.Title!, request.Content!, request.Type, clock.GetUtcNow().ToUnixTimeMilliseconds());
+        if (await AddRevisionAsync(db, item, request, previous, clock.GetUtcNow().ToUnixTimeMilliseconds(), ct) is { } error) return error;
         audit.Record(workspaceId, "instruction.resubmitted", "instruction", id, details: new { revision = item.RevisionNumber });
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(item);
@@ -120,9 +123,44 @@ internal static class InstructionEndpoints
         !string.IsNullOrWhiteSpace(title) && title.Length <= 250 &&
         !string.IsNullOrWhiteSpace(content) && content.Length <= 100_000 && type?.Length is not > 100;
 
-    private static void AddRevision(PlatformDb db, Instruction item, string title, string content, string? type, long now) =>
-        db.InstructionRevisions.Add(new InstructionRevision(item.ConferenceId, item.Id, item.RevisionNumber,
-            title.Trim(), content, type?.Trim(), now));
+    private static async Task<IResult?> AddRevisionAsync(PlatformDb db, Instruction item, InstructionInput request,
+        InstructionRevision? previous, long now, CancellationToken ct)
+    {
+        var templateId = previous?.TemplateId ?? request.TemplateId;
+        var version = previous?.TemplateVersion ?? request.TemplateVersion;
+        if (previous != null && ((request.TemplateId != null && previous.TemplateId != request.TemplateId) ||
+            (request.TemplateVersion != null && previous.TemplateVersion != request.TemplateVersion)))
+            return TypedResults.BadRequest("重提须沿用原指令的模板版本。");
+        var title = request.Title;
+        var content = request.Content;
+        var type = request.Type;
+        if (templateId != null)
+        {
+            var template = await db.Set<InstructionTemplate>().FindAsync([item.ConferenceId, templateId.Value], ct);
+            if (template == null) return TypedResults.BadRequest("未找到本会模板。");
+            if (previous == null && (template.Archived || template.Version != version))
+                return TypedResults.Conflict("模板已更新或归档，请重新读取后提交。");
+            var schema = version == null ? null : await db.Set<TemplateVersion>().FindAsync([item.ConferenceId, templateId.Value, version.Value], ct);
+            if (schema == null) return TypedResults.BadRequest("模板版本无效。");
+            var seat = await (from m in db.Members join u in db.Users on m.UserId equals u.Id
+                where m.WorkspaceId == item.ConferenceId && m.UserId == item.SubmitterId
+                select new { Name = m.Representation ?? u.UserName ?? "", m.SeatShortName }).SingleAsync(ct);
+            var round = item.RoundId is Guid r ? await db.Rounds.FindAsync([item.ConferenceId, r], ct) : null;
+            var rendered = TemplateDefinition.Read(schema).Render(request.FieldValues, title,
+                seat.Name, seat.SeatShortName, round?.Name ?? "整场会议");
+            if (rendered.Error != null) return TypedResults.BadRequest(rendered.Error);
+            (title, content, type) = (rendered.Title, rendered.Content, schema.Name);
+        }
+        else if (version != null || request.FieldValues != null || (previous == null &&
+            await db.Set<InstructionTemplate>().AnyAsync(t => t.ConferenceId == item.ConferenceId && !t.Archived, ct)))
+            return TypedResults.BadRequest("请选择本会指令模板及版本。");
+
+        if (!ValidText(title, content, type)) return TypedResults.BadRequest("请填写有效的标题和正文。");
+        db.InstructionRevisions.Add(new InstructionRevision(item.ConferenceId, item.Id, item.RevisionNumber, title!.Trim(), content!, type?.Trim(), now)
+        { TemplateId = templateId, TemplateVersion = version,
+            FieldValuesJson = request.FieldValues == null ? null : JsonSerializer.Serialize(request.FieldValues) });
+        return null;
+    }
 
     private static async Task<IResult> ReviewAsync(Guid workspaceId, Guid id, ReviewInstructionRequest request,
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
@@ -154,8 +192,17 @@ internal static class InstructionEndpoints
     }
 }
 
-public sealed record SubmitInstructionRequest(Guid? RoundId, string? Title, string? Content, string? Type);
-public sealed record ResubmitInstructionRequest(int ExpectedVersion, string? Title, string? Content, string? Type);
+public record InstructionInput
+{
+    public string? Title { get; init; }
+    public string? Content { get; init; }
+    public string? Type { get; init; }
+    public Guid? TemplateId { get; init; }
+    public int? TemplateVersion { get; init; }
+    public Dictionary<string, JsonElement>? FieldValues { get; init; }
+}
+public sealed record SubmitInstructionRequest(Guid? RoundId) : InstructionInput;
+public sealed record ResubmitInstructionRequest(int ExpectedVersion) : InstructionInput;
 public sealed record ReviewInstructionRequest(int ExpectedVersion, string? Decision, string? Feedback, string? InternalNote);
 public sealed record ReviewResponse(Guid Id, int RevisionNumber, Guid ReviewerId, string FromStatus, string ToStatus,
     string? Feedback, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InternalNote, long CreatedAt);

@@ -33,6 +33,7 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
         {
             prior.HasLeft = false;
             prior.Representation = null;
+            prior.SeatShortName = null;
             prior.RoleName = null;
             prior.IsPermissionAdministrator = false;
         }
@@ -42,6 +43,7 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
     {
         base.OnModelCreating(builder);
         ConferenceSchema.Configure(builder);
+        ConferenceDesignSchema.Configure(builder);
         builder.Entity<Session>(entity =>
         {
             entity.HasKey(session => session.TokenHash);
@@ -107,6 +109,7 @@ public sealed record WorkspaceMember(Guid WorkspaceId, Guid UserId)
     public bool HasLeft { get; set; }
     public bool IsPermissionAdministrator { get; set; }
     public string? Representation { get; set; }
+    public string? SeatShortName { get; set; }
     public string? RoleName { get; set; }
 }
 

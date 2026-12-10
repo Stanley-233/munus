@@ -145,7 +145,7 @@ public static class InvitationEndpoints
                 { ["account"] = result.Errors.Select(error => error.Description).ToArray() });
         }
         var workspace = await RedeemAsync(invitation, result.Account.Id, db, audit, now, ct);
-        var session = await IdentityModule.IssueSessionAsync(db, result.Account, clock, ct);
+        var session = await IdentityModule.IssueSessionAsync(db, result.Account, clock, http, ct);
         await transaction.CommitAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Json(new InvitationRegistrationResponse(session, workspace),

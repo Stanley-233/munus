@@ -34,7 +34,16 @@ public static class InstructionStatus
 }
 
 public sealed record InstructionRevision(Guid ConferenceId, Guid InstructionId, int Number,
-    string Title, string Content, string? Type, long SubmittedAt);
+    string Title, string Content, string? Type, long SubmittedAt)
+{
+    public Guid? TemplateId { get; init; }
+    public int? TemplateVersion { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? FieldValuesJson { get; init; }
+    [System.ComponentModel.DataAnnotations.Schema.NotMapped]
+    public System.Text.Json.JsonElement? FieldValues => FieldValuesJson == null ? null :
+        System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(FieldValuesJson);
+}
 
 public sealed record InstructionReview(Guid Id, Guid ConferenceId, Guid InstructionId, int RevisionNumber,
     int Version, Guid ReviewerId, string FromStatus, string ToStatus, string? Feedback, string? InternalNote,

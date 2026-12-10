@@ -55,7 +55,7 @@ export function MemberBoard({ groups, members, busy, loading, isOwner, userId, o
     const assigned = memberGroups.get(member.userId) ?? []
     const matchesGroup = selectedFilter === 'ungrouped' ? assigned.length === 0
       : !selectedFilter || assigned.some(g => g.id === selectedFilter)
-    return matchesGroup && [member.username, member.representation, member.roleName]
+    return matchesGroup && [member.username, member.representation, member.seatShortName, member.roleName]
       .some(value => value?.toLocaleLowerCase().includes(term))
   })
   const resetDrag = () => { setDragging(''); setTarget('') }
@@ -71,7 +71,7 @@ export function MemberBoard({ groups, members, busy, loading, isOwner, userId, o
           <IconAction icon={RefreshCw} label="刷新成员与用户组" disabled={disabled} onClick={onRefresh} /></header>
         <div className="meeting-tools roster-tools">
           <label className="meeting-search"><Search size={15} aria-hidden="true" />
-            <input type="search" aria-label="搜索成员账号、国家、组织或职务" title="按账号、代表国家或组织、职务搜索" placeholder="搜索成员或席位"
+            <input type="search" aria-label="按账号、席位、席位简称或职务搜索" placeholder="搜索成员或席位"
               value={query} onChange={e => setQuery(e.target.value)} /></label>
           <select value={selectedFilter} onChange={e => setGroupFilter(e.target.value)} aria-label="按用户组筛选成员">
             <option value="">全部成员</option><option value="ungrouped">未分组</option>
@@ -79,7 +79,9 @@ export function MemberBoard({ groups, members, busy, loading, isOwner, userId, o
         </div>
         <ul className="roster-people">{results.map(member => {
           const assigned = memberGroups.get(member.userId) ?? []
-          const info = [member.representation, member.roleName].filter(Boolean).join(' · ')
+          const seat = member.representation && member.seatShortName && member.seatShortName !== member.representation
+            ? `${member.representation}（${member.seatShortName}）` : member.representation ?? member.seatShortName
+          const info = [seat, member.roleName].filter(Boolean).join(' · ')
           const adminAction = member.isPermissionAdministrator ? '撤销权限管理员' : '设为权限管理员'
           return <li key={member.userId} draggable={!disabled} data-testid={`member-row-${member.username}`}
             onDragStart={e => {

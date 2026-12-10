@@ -8,13 +8,21 @@ export interface InstructionRow {
   submitter: string; submittedAt: number; revisionNumber: number
 }
 export interface InstructionPage { total: number; items: InstructionRow[]; nextCursor: string | null }
-export interface Revision { number: number; title: string; content: string; type: string | null; submittedAt: number }
+export type FieldKind = 'text' | 'textarea' | 'select' | 'multiselect'
+export interface TemplateField { key: string; label: string; description?: string | null; kind: FieldKind; required: boolean; options?: string[] | null }
+export interface TemplateDefinition { name: string; titleMode: 'manual' | 'suggested' | 'fixed'; titlePattern?: string | null; fields: TemplateField[] }
+export interface TemplateSummary { id: string; version: number; name: string; isDefault: boolean }
+export interface PublishedTemplate { id: string; version: number; isDefault: boolean; archived: boolean; definition: TemplateDefinition }
+export type FieldValues = Record<string, string | string[]>
+export interface InstructionInput { title?: string; content?: string; type?: string | null; templateId?: string; templateVersion?: number; fieldValues?: FieldValues }
+export interface MessageTag { id: string; name: string; archived: boolean }
+export interface Revision { templateId: string | null; templateVersion: number | null; fieldValues: FieldValues | null; number: number; title: string; content: string; type: string | null; submittedAt: number }
 export interface InstructionDetail {
-  id: string; version: number; status: InstructionStatus; submitterId: string; revisionNumber: number
+  id: string; roundName: string | null; roundId: string | null; version: number; status: InstructionStatus; submitterId: string; revisionNumber: number
   revisions: Revision[]
   reviews: { id: string; revisionNumber: number; toStatus: InstructionStatus; feedback: string | null; internalNote?: string; createdAt: number }[]
 }
-export interface MessageRow { id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; isBroadcast: boolean }
+export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; isBroadcast: boolean }
 export interface MessageDetail extends MessageRow { content: string; recipients: { userId: string; readableAt: number }[] | null }
 export interface MessageUser { userId: string; name: string }
 export interface AuditRow { id: number; action: string; source: string; actorId: string; actorName?: string | null; occurredAt: number }

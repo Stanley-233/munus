@@ -401,7 +401,16 @@ namespace Munus.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("FieldValuesJson")
+                        .HasColumnType("TEXT");
+
                     b.Property<long>("SubmittedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("TemplateId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("TemplateVersion")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Title")
@@ -413,7 +422,35 @@ namespace Munus.Persistence.Migrations
 
                     b.HasKey("ConferenceId", "InstructionId", "Number");
 
+                    b.HasIndex("ConferenceId", "TemplateId", "TemplateVersion");
+
                     b.ToTable("InstructionRevisions");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstructionTemplate", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId")
+                        .IsUnique()
+                        .HasFilter("\"IsDefault\" = 1");
+
+                    b.ToTable("InstructionTemplate");
                 });
 
             modelBuilder.Entity("Munus.Persistence.Invitation", b =>
@@ -500,6 +537,49 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("MessageRecipients");
                 });
 
+            modelBuilder.Entity("Munus.Persistence.MessageTag", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId", "Name")
+                        .IsUnique()
+                        .HasFilter("\"Archived\" = 0");
+
+                    b.ToTable("MessageTag");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.MessageTagLink", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TagId")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ConferenceId", "MessageId", "TagId");
+
+                    b.HasIndex("ConferenceId", "TagId");
+
+                    b.ToTable("MessageTagLink");
+                });
+
             modelBuilder.Entity("Munus.Persistence.Session", b =>
                 {
                     b.Property<string>("TokenHash")
@@ -518,6 +598,30 @@ namespace Munus.Persistence.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("Sessions");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.TemplateVersion", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("DefinitionJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ConferenceId", "TemplateId", "Version");
+
+                    b.ToTable("TemplateVersion");
                 });
 
             modelBuilder.Entity("Munus.Persistence.Workspace", b =>
@@ -582,6 +686,9 @@ namespace Munus.Persistence.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<string>("RoleName")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("SeatShortName")
                         .HasColumnType("TEXT");
 
                     b.HasKey("WorkspaceId", "UserId");
@@ -728,6 +835,20 @@ namespace Munus.Persistence.Migrations
                         .HasForeignKey("ConferenceId", "InstructionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.HasOne("Munus.Persistence.TemplateVersion", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "TemplateId", "TemplateVersion")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstructionTemplate", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Munus.Persistence.Invitation", b =>
@@ -769,11 +890,44 @@ namespace Munus.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Munus.Persistence.MessageTag", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.MessageTagLink", b =>
+                {
+                    b.HasOne("Munus.Persistence.ConferenceMessage", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.MessageTag", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Munus.Persistence.Session", b =>
                 {
                     b.HasOne("Munus.Persistence.Account", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.TemplateVersion", b =>
+                {
+                    b.HasOne("Munus.Persistence.InstructionTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "TemplateId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

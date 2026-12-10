@@ -70,6 +70,7 @@ dotnet run --project server/Munus.Server
 | `POST /auth/register` | 提交 `username`、`password` 注册账号并获取会话。响应为 `201`。用户名已被占用时返回 `409` 和 `username_taken`。 |
 | `POST /auth/login` | 提交 `username`、`password`，获取会话。 |
 | `GET /auth/me`、`POST /auth/logout` | 查看账号、退出当前会话。 |
+| `POST /auth/resume` | 桌面窗口刷新后，使用窗口绑定和 HttpOnly 恢复凭据验证原会话，保留原到期时间，并重新加载所选会议的权限。 |
 | `GET /workspaces`、`POST /workspaces` | 登录用户列出自己的会议，或提交 `name` 创建会议并成为所有者。 |
 | `GET /admin/directory` | 实例管理员查看账号、会议和有效成员关系。 |
 | `POST /admin/users`、`POST /admin/workspaces` | 实例管理员用 `username` 和 `password` 创建普通账号，或用 `name` 和 `ownerId` 代建会议。 |
@@ -94,22 +95,32 @@ dotnet run --project server/Munus.Server
 
 ### 会议、指令和消息
 
-一场会议对应一个工作区。代表的席位就是其会议成员记录，权限管理员可通过 `PUT /members/{userId}/seat` 设置 `representation` 和 `roleName`。这两个显示字段独立于权限组。以下路径均相对于 `/api/v1/workspaces/{workspaceId}`。
+一场会议对应一个工作区。代表的席位就是其会议成员记录，权限管理员可通过 `PUT /members/{userId}/seat` 设置席位（`representation`）、席位简称（`seatShortName`）和职务（`roleName`）。省略简称时保留已有值，传空字符串可清除。席位信息独立于权限组。以下路径均相对于 `/api/v1/workspaces/{workspaceId}`。
 
 | 路径 | 用法 |
 | --- | --- |
 | `GET /rounds`、`POST /rounds` | 会期按序号排列，最后一条是当前会期。开始第一会期提交 `{}`，推进时提交 `previousRoundId`，可选填 `name`。 |
-| `POST /instructions` | 成员提交 `title`、`content`，可选填 `type`、`roundId`。首个正文修订号为 1。 |
+| `GET /instruction-templates`、`GET /instruction-templates/{id}?version=N` | 成员读取可用模板或指定版本。省略版本时读取当前定义。 |
+| `POST /instruction-templates`、`PUT /instruction-templates/{id}` | 提交 `{definition}` 发布模板，更新时附上 `expectedVersion`。版本冲突返回 409。 |
+| `PUT /instruction-templates/default`、`DELETE /instruction-templates/{id}` | 提交 `{id}` 设置默认模板，或归档指定模板。历史版本仍可读取。 |
+| `GET /message-tags`、`POST /message-tags`、`PATCH /message-tags/{id}`、`DELETE /message-tags/{id}` | 列出、新增、改名或归档消息标签。写名称时提交 `{name}`；列表可用 `includeArchived=true` 包含旧标签。 |
+| `POST /instructions` | 有启用模板时提交 `templateId`、`templateVersion`、`fieldValues`，标题按模板规则处理。无模板时提交 `title`、`content` 和可选的 `type`。两种方式均可选填 `roundId`。 |
 | `GET /instructions`、`GET /instructions/{id}` | 列表支持 `status`、`roundId` 筛选，刚提交和重提的指令均为 `submitted`。代表可查看自己的指令和正式反馈，拥有批改权限的成员可查看全会指令和内部备注。详情含按序排列的 `revisions` 和 `reviews`。 |
 | `GET /instructions/search` | 按 `query` 搜索标题和当前正文。支持重复的 `statuses`、`submitterId`、`round`（`current`、`none` 或会期 ID）。默认返回最近 10 条摘要，`limit` 为 1–30；沿用筛选条件并传入 `cursor=上一页的 nextCursor` 翻页。`mode=count` 只返回 `total`。 |
 | `POST /instructions/{id}/reviews` | 提交 `expectedVersion` 和批改内容。`decision` 可取 `inProgress`、`returned`、`approved`、`rejected`、`feedbacked`（已反馈）。退回、驳回或标为已反馈时须填写 `feedback`。`internalNote` 仅有批改权限的成员可见，也可以单独提交而保持原状态。 |
-| `POST /instructions/{id}/revisions` | 退回后，原提交人提交 `expectedVersion` 和完整的新正文（`title`、`content`、可选的 `type`）。沿用指令编号和原会期，正文修订号递增，状态回到待批。 |
-| `POST /messages` | 提交 `title`、`content`、可选的 `roundId`。公开消息指定 `audience: "conference"`，非对称消息指定 `audience: "recipients"` 和 `recipients: [{userId, readableAt?}]`。省略某人的可见时间即刻投递。 |
+| `POST /instructions/{id}/revisions` | 退回后，原提交人提交 `expectedVersion` 和修订内容。模板指令提交原版本的 `fieldValues` 和可选手填标题，自由文本指令提交 `title`、`content`、可选的 `type`。沿用指令编号和原会期，正文修订号递增，状态回到待批。 |
+| `POST /messages` | 提交 `title`、`content`、可选的 `roundId` 和 `tagIds`。公开消息指定 `audience: "conference"`，非对称消息指定 `audience: "recipients"` 和 `recipients: [{userId, readableAt?}]`。省略某人的可见时间即刻投递。 |
 | `GET /messages/recipients` | 有发布权限的成员可选择当前会议的收件席位。每条结果包含用户 ID 与席位显示名称。 |
 | `GET /messages/senders` | 返回当前账号可读消息的发布者，包含用户 ID 和用户名。 |
-| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按当前账号和投递时间读取消息。列表支持用 `query` 搜索标题或正文，可与 `senderId`、`audience`、`roundId` 组合筛选。发送人可查看投递名单并撤回自己发布的消息。撤回后从收件人的列表和详情一起移除。 |
+| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按当前账号和投递时间读取消息。列表支持用 `query` 搜索标题或正文，可与 `senderId`、`audience`、`roundId`、`tagId` 组合筛选。发送人可查看投递名单并撤回自己发布的消息。撤回后从收件人的列表和详情一起移除。 |
 | `GET /audit` | 查询本会审计，支持组合筛选操作用户 `actorId`、操作类型 `action`、对象类型 `targetType` 和对象 `targetId`，按 ID 倒序返回。使用 `beforeId` 向前翻页，`limit` 取 1–200。 |
 | `GET /audit/filters` | 返回本会议完整日志中出现过的操作用户和操作类型，需要查看会议审计权限。 |
+
+进入「会议设置 → 指令模板」可新建或编辑模板、打开或保存本地 JSON 草稿，并发布给本会成员。`munus-conference-design` Skill 也可离线起草同一格式的文件。标题格式可组合 `{席位}`、`{席位简称}`、`{会期}`、固定文字和自定义字段。简称留空时使用席位名称，两者均留空时使用账号名。在编辑器输入新的 `{field1}` 会创建对应填写项。可为字段提供填写说明，代表只需填写一次，标题中的所有引用都会更新。每次提交保存具体模板版本、字段值、生成的标题与正文，退回重提沿用原版本。第一个模板自动成为默认模板。
+
+所有者拥有「管理指令模板」`conference.instructions.templates.manage` 和「管理消息模板」`conference.messages.templates.manage`，也可在用户组分别授予。成员可以读取模板和标签。发送消息使用单独的 `conference.messages.publish` 权限；标签只用于显示和筛选。
+
+会议 Agent 可调用 `list_instruction_templates`、`get_instruction_template`、`list_message_tags`、`list_messages`、`get_message`。管理指令模板开放 `publish_instruction_template`、`set_default_instruction_template`、`archive_instruction_template`；管理消息模板开放 `manage_message_tag`；发布消息开放 `list_message_recipients` 和 `publish_message`。所有工具绑定发起对话时的会议与账号。
 
 申请批改时，`expectedVersion` 取自指令详情的 `version`。每次批改、内部备注或重提都会更新它。旧版本写入返回 HTTP 409，应重新读取详情。批改里的 `revisionNumber` 始终指向当时审阅的正文。指令和消息省略 `roundId` 时都归整场会议，会期推进保留原归属。会议业务时间字段使用 UTC Unix 毫秒。
 
@@ -144,7 +155,8 @@ dotnet publish apps/Munus.Desktop -c Release -r win-x64 --self-contained true
 | `server/Munus.Server` | ASP.NET 宿主和服务装配 |
 | `server/Munus.Identity` | 实例账号、登录和会话 |
 | `server/Munus.Workspaces` | 工作区、所有者、成员和邀请 |
+| `server/Munus.Conference` | 会期、指令与批改、消息、模板、标签和会议审计查询 |
 | `server/Munus.Authorization` | 权限管理员、用户组、权限目录和推荐权限包 |
 | `server/Munus.Persistence` | SQLite 平台库、约束和迁移 |
 
-桌面端通过 HTTP 与后端通信。身份、工作区和授权随服务端构建与发布。将来可选装的模联业务插件放在 `plugins/`。
+桌面端通过 HTTP 与后端通信。身份、工作区、授权和会议模块随服务端构建与发布。将来可选装的模联业务插件放在 `plugins/`。

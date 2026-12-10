@@ -12,9 +12,10 @@ import type {
   SessionResponse,
   WorkspaceAccessResponse,
   WorkspaceMemberResponse,
+  SeatDetails,
   WorkspaceResponse,
 } from './types.ts'
-import type { AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, MessageUser, Round } from './conference.ts'
+import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, MessageUser, Round } from './conference.ts'
 
 export class MunusApiError extends Error {
   readonly status: number
@@ -51,17 +52,68 @@ export function formatApiError(error: unknown, fallbackMessage: string): string 
   return fallbackMessage
 }
 
-/**
- * In-memory Munus API client.
- * Keeps the bearer token strictly inside a private field—never in web storage,
- * cookies, console output, or DSH globals.
- */
+const windowStorageKey = 'munus.window-session.v1'
+interface WindowBinding { key: string; workspaceId?: string }
+
+// Only a window binding is saved locally. The bearer token stays in memory.
+
 export class MunusClient {
   private accessToken: string | null = null
   private onUnauthorized: (() => void) | undefined
 
+  private storage?: Storage
+  private binding: WindowBinding | null = null
+
+  static forWindow(): MunusClient {
+    const client = new MunusClient()
+    try {
+      client.storage = window.sessionStorage
+      const saved = JSON.parse(client.storage.getItem(windowStorageKey) ?? 'null')
+      if (typeof saved?.key === 'string') client.binding = { key: saved.key, workspaceId: saved.workspaceId }
+    } catch { /* Windows with restricted storage can still sign in. */ }
+    return client
+  }
+
+  private saveBinding(binding: WindowBinding | null) {
+    this.binding = binding
+    try {
+      if (binding) this.storage?.setItem(windowStorageKey, JSON.stringify(binding))
+      else this.storage?.removeItem(windowStorageKey)
+    } catch { /* The current page remains usable if storage is unavailable. */ }
+  }
+
+  get preferredWorkspaceId() { return this.binding?.workspaceId }
+
+  rememberWorkspace(workspaceId: string | undefined) {
+    if (this.binding && workspaceId !== this.binding.workspaceId) this.saveBinding({ ...this.binding, workspaceId })
+  }
+
+  async resumeSession(signal: AbortSignal): Promise<SessionResponse | null> {
+    const key = this.binding?.key
+    if (!key || this.accessToken) return null
+    try {
+      const session = await this.requestJson<SessionResponse>('/api/v1/auth/resume', {
+        method: 'POST', authenticated: false, windowKey: key, signal,
+      })
+      return !signal.aborted && this.binding?.key === key && !this.accessToken ? session : null
+    } catch (error) {
+      if (signal.aborted || this.binding?.key !== key) return null
+      if (!(error instanceof MunusApiError) || error.status !== 401) throw error
+      this.saveBinding(null)
+      return null
+    }
+  }
+
+  private async startSession<T>(url: string, body: unknown): Promise<T> {
+    const key = this.storage ? crypto.randomUUID() : undefined
+    const result = await this.requestJson<T>(url, { method: 'POST', authenticated: false, windowKey: key, body })
+    if (key) this.saveBinding({ key })
+    return result
+  }
+
   setSession(token: string | null): void {
     this.accessToken = token
+    if (!token) this.saveBinding(null)
   }
 
   setUnauthorizedHandler(handler: (() => void) | undefined): void {
@@ -85,19 +137,11 @@ export class MunusClient {
   }
 
   async login(username: string, password: string): Promise<SessionResponse> {
-    return this.requestJson<SessionResponse>('/api/v1/auth/login', {
-      method: 'POST',
-      body: { username, password },
-      authenticated: false,
-    })
+    return this.startSession<SessionResponse>('/api/v1/auth/login', { username, password })
   }
 
   async register(username: string, password: string): Promise<SessionResponse> {
-    return this.requestJson<SessionResponse>('/api/v1/auth/register', {
-      method: 'POST',
-      body: { username, password },
-      authenticated: false,
-    })
+    return this.startSession<SessionResponse>('/api/v1/auth/register', { username, password })
   }
 
   async registerWithInvitation(
@@ -105,11 +149,7 @@ export class MunusClient {
     username: string,
     password: string,
   ): Promise<InvitationRegistrationResponse> {
-    return this.requestJson<InvitationRegistrationResponse>('/api/v1/invitations/register', {
-      method: 'POST',
-      body: { token, username, password },
-      authenticated: false,
-    })
+    return this.startSession<InvitationRegistrationResponse>('/api/v1/invitations/register', { token, username, password })
   }
 
   async getMe(): Promise<AccountResponse> {
@@ -127,9 +167,10 @@ export class MunusClient {
         method: 'POST',
         authenticated: true,
         suppressUnauthorizedCallback: true,
+        windowKey: this.binding?.key,
       })
     } finally {
-      if (this.accessToken === token) this.accessToken = null
+      if (this.accessToken === token) this.setSession(null)
     }
   }
 
@@ -199,9 +240,9 @@ export class MunusClient {
     })
   }
 
-  async updateSeat(workspaceId: string, userId: string, representation: string, roleName: string) {
+  async updateSeat(workspaceId: string, userId: string, seat: SeatDetails) {
     await this.requestEmpty(`/api/v1/workspaces/${workspaceId}/members/${userId}/seat`, {
-      method: 'PUT', authenticated: true, body: { representation, roleName },
+      method: 'PUT', authenticated: true, body: seat,
     })
   }
 
@@ -327,8 +368,8 @@ export class MunusClient {
   }
 
   async instructionContext(workspaceId: string, signal: AbortSignal) {
-    return this.requestJson<{ userId: string; representation: string | null; roleName: string | null;
-      round: { id: string; name: string } | null; canReview: boolean }>(
+    return this.requestJson<SeatDetails & { userId: string; username: string;
+      round: { id: string; name: string } | null; canReview: boolean; permissionKeys: string[] }>(
       `/api/v1/workspaces/${workspaceId}/instructions/context`, { method: 'GET', authenticated: true, signal })
   }
 
@@ -336,19 +377,29 @@ export class MunusClient {
     const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`
     const get = <T>(path: string, signal: AbortSignal) => this.requestJson<T>(base + path, { method: 'GET', authenticated: true, signal })
     const post = (path: string, body: unknown) => this.requestJson(base + path, { method: 'POST', authenticated: true, body })
+    const write = (path: string, method: string, body?: unknown) => this.requestJson(base + path, { method, authenticated: true, body })
     return {
+      context: (signal: AbortSignal) => this.instructionContext(workspaceId, signal),
+      templates: (signal: AbortSignal) => get<TemplateSummary[]>('/instruction-templates', signal),
+      template: (id: string, version: number | null, signal: AbortSignal) => get<PublishedTemplate>('/instruction-templates/' + id + (version ? '?version=' + version : ''), signal),
+      saveTemplate: (definition: TemplateDefinition, prior?: {id: string; version: number}) => write('/instruction-templates' + (prior ? '/' + prior.id : ''), prior ? 'PUT' : 'POST', { definition, expectedVersion: prior?.version }),
+      defaultTemplate: (id: string) => write('/instruction-templates/default', 'PUT', { id }),
+      archiveTemplate: (id: string) => write('/instruction-templates/' + id, 'DELETE'),
+      tags: (signal: AbortSignal, includeArchived = false) => get<MessageTag[]>('/message-tags?includeArchived=' + includeArchived, signal),
+      saveTag: (name: string, id?: string) => write('/message-tags' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', { name }),
+      archiveTag: (id: string) => write('/message-tags/' + id, 'DELETE'),
       rounds: (signal: AbortSignal) => get<Round[]>('/rounds', signal),
       advance: (previousRoundId: string | null, name?: string) => post('/rounds', { previousRoundId, name }),
       instructions: (params: URLSearchParams, signal: AbortSignal) => get<InstructionPage>('/instructions/search?' + params, signal),
       detail: (id: string, signal: AbortSignal) => get<InstructionDetail>(`/instructions/${id}`, signal),
-      submit: (body: { title: string; content: string; roundId: string | null }) => post('/instructions', body),
-      revise: (id: string, body: { expectedVersion: number; title: string; content: string; type: string | null }) => post(`/instructions/${id}/revisions`, body),
+      submit: (body: InstructionInput & { roundId: string | null }) => post('/instructions', body),
+      revise: (id: string, body: InstructionInput & { expectedVersion: number }) => post(`/instructions/${id}/revisions`, body),
       review: (id: string, body: { expectedVersion: number; decision: string | null; feedback: string; internalNote: string }) => post(`/instructions/${id}/reviews`, body),
       messages: (signal: AbortSignal, filters?: URLSearchParams) => get<MessageRow[]>('/messages' + (filters?.size ? '?' + filters : ''), signal),
       messageSenders: (signal: AbortSignal) => get<MessageUser[]>('/messages/senders', signal),
       message: (id: string, signal: AbortSignal) => get<MessageDetail>(`/messages/${id}`, signal),
       recipients: (signal: AbortSignal) => get<MessageUser[]>('/messages/recipients', signal),
-      publish: (body: { title: string; content: string; roundId: string | null; audience: string; recipients: { userId: string }[] }) => post('/messages', body),
+      publish: (body: { title: string; content: string; roundId: string | null; audience: string; tagIds?: string[]; recipients: { userId: string }[] }) => post('/messages', body),
       revoke: (id: string) => this.requestEmpty(base + '/messages/' + id, { method: 'DELETE', authenticated: true }),
       audit: (params: URLSearchParams, signal: AbortSignal) => get<AuditRow[]>('/audit?' + params, signal),
       auditFilters: (signal: AbortSignal) => get<AuditFilters>('/audit/filters', signal),
@@ -365,6 +416,39 @@ export class MunusClient {
       }
       if (Array.isArray(args.statuses)) for (const status of args.statuses) query.append('statuses', String(status))
       return this.requestJson(base + '/search?' + query, { ...options, method: 'GET' })
+    }
+    const root = `/api/v1/workspaces/${workspaceId}`
+    const uuid = (value: unknown) => {
+      if (typeof value !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value))
+        throw new Error('请选择有效的记录编号。')
+      return value
+    }
+    const send = (path: string, method = 'GET', body?: unknown) => this.requestJson(root + path, { ...options, method, body })
+    switch (tool) {
+      case 'list_instruction_templates': return { items: await send('/instruction-templates') }
+      case 'get_instruction_template': return send('/instruction-templates/' + uuid(args.id) + (args.version ? '?version=' + Number(args.version) : ''))
+      case 'publish_instruction_template': return send('/instruction-templates' + (args.id ? '/' + uuid(args.id) : ''), args.id ? 'PUT' : 'POST',
+        { definition: args.definition, expectedVersion: args.expectedVersion })
+      case 'set_default_instruction_template': return send('/instruction-templates/default', 'PUT', { id: uuid(args.id) })
+      case 'archive_instruction_template': return send('/instruction-templates/' + uuid(args.id), 'DELETE')
+      case 'list_message_tags': return { items: await send('/message-tags?includeArchived=' + (args.includeArchived === true)) }
+      case 'manage_message_tag': {
+        if (args.action === 'create') return send('/message-tags', 'POST', { name: args.name })
+        const path = '/message-tags/' + uuid(args.id)
+        if (args.action === 'rename') return send(path, 'PATCH', { name: args.name })
+        if (args.action === 'archive') return send(path, 'DELETE')
+        throw new Error('请选择有效的标签操作。')
+      }
+      case 'list_message_recipients': return { items: await send('/messages/recipients') }
+      case 'list_messages': {
+        const query = new URLSearchParams({ limit: String(args.limit ?? 20) })
+        for (const key of ['query', 'senderId', 'tagId', 'roundId', 'audience', 'offset']) {
+          if (args[key] != null) query.set(key, String(args[key]))
+        }
+        return { items: await send('/messages?' + query) }
+      }
+      case 'get_message': return send('/messages/' + uuid(args.id))
+      case 'publish_message': return send('/messages', 'POST', args)
     }
     const { id, includeHistory, ...body } = args
     if (tool === 'submit_instruction') return this.requestJson(base, { ...options, method: 'POST', body })
@@ -389,12 +473,7 @@ export class MunusClient {
 
   private async requestEmpty(
     url: string,
-    options: {
-      method: string
-      body?: unknown
-      authenticated: boolean
-      suppressUnauthorizedCallback?: boolean
-    },
+    options: RequestOptions,
   ): Promise<void> {
     await this.send(url, options)
   }
@@ -407,6 +486,7 @@ export class MunusClient {
       Accept: 'application/json, application/problem+json',
       'X-Munus-Client': options.source ?? 'ui',
     }
+    if (options.windowKey) headers['X-Munus-Window'] = options.windowKey
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json'
     }
@@ -430,7 +510,7 @@ export class MunusClient {
     if (!response.ok) {
       const problem = await tryParseProblem(response)
       if (response.status === 401 && options.authenticated && !options.suppressUnauthorizedCallback && this.accessToken === token) {
-        this.accessToken = null
+        this.setSession(null)
         this.onUnauthorized?.()
       }
       throw new MunusApiError(
@@ -446,6 +526,7 @@ export class MunusClient {
 }
 
 interface RequestOptions {
+  windowKey?: string
   method: string
   body?: unknown
   authenticated: boolean

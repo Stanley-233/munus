@@ -40,8 +40,8 @@ async function openPrompt(binding: ConferenceBinding, sessionId: string, request
   }
   ws.onopen = () => {
     const label = JSON.stringify({ conference: binding.name, user: binding.username, userId: info.userId,
-      seat: info.representation, role: info.roleName, round: info.round })
-    ws.send(JSON.stringify({ kind: 'bind', sessionId, requestId, generation: binding.generation, label, canReview: info.canReview }))
+      seat: info.representation, seatShortName: info.seatShortName, role: info.roleName, round: info.round })
+    ws.send(JSON.stringify({ kind: 'bind', sessionId, requestId, generation: binding.generation, label, canReview: info.canReview, permissionKeys: info.permissionKeys }))
   }
   ws.onmessage = async event => {
     const msg = JSON.parse(event.data)

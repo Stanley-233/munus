@@ -2,13 +2,14 @@ import { useMemo, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import {
   ArrowRight, ChevronsUpDown, ClipboardCheck, ClipboardList, FileClock, Globe2,
-  LayoutDashboard, Mail, MessageSquare, PanelLeftClose, Plus,
+  Files, Tags, LayoutDashboard, Mail, MessageSquare, PanelLeftClose, Plus,
   Ticket, Timer, UsersRound, type LucideIcon,
 } from 'lucide-react'
 import type { MunusClient } from '../api/munusClient.ts'
 import type { AccountResponse, JoinedWorkspaceResponse, WorkspaceAccessResponse, WorkspaceResponse } from '../api/types.ts'
 import { ConferenceManagement, type ManagementTab } from './ConferenceManagement.tsx'
 import { AcceptInvitationModal, CreateWorkspaceModal } from './WorkspaceModals.tsx'
+import { InstructionTemplates, MessageTemplates } from './conference/ConferenceDesign.tsx'
 import { Instructions } from './conference/Instructions.tsx'
 import { Messages } from './conference/Messages.tsx'
 import { Overview, Rounds, Audit } from './conference/Overview.tsx'
@@ -35,7 +36,7 @@ interface WorkbenchShellProps {
   onRefreshAccess: () => Promise<void>
 }
 
-type Page = 'overview' | 'rounds' | 'mine' | 'review' | 'messages' | 'audit' | ManagementTab
+type Page = 'overview' | 'rounds' | 'mine' | 'review' | 'messages' | 'audit' | 'templates' | 'tags' | ManagementTab
 const navigation: { page: Page; label: string; icon: LucideIcon; section: string }[] = [
   { page: 'overview', label: '会议概览', icon: LayoutDashboard, section: '会议' },
   { page: 'rounds', label: '会议进程', icon: Timer, section: '会议' },
@@ -44,6 +45,8 @@ const navigation: { page: Page; label: string; icon: LucideIcon; section: string
   { page: 'review', label: '指令批改', icon: ClipboardCheck, section: '信息流' },
   { page: 'members', label: '成员与用户组', icon: UsersRound, section: '会务' },
   { page: 'invitations', label: '邀请管理', icon: Ticket, section: '会务' },
+  { page: 'templates', label: '指令模板', icon: Files, section: '会议设置' },
+  { page: 'tags', label: '消息标签', icon: Tags, section: '会议设置' },
   { page: 'audit', label: '操作日志', icon: FileClock, section: '会务' },
 ]
 
@@ -59,6 +62,7 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   const canPublish = permitted('conference.messages.publish')
   const visible: Record<Page, boolean> = {
     overview: true, rounds: true, mine: true, messages: true, review: canReview,
+    templates: permitted('conference.instructions.templates.manage'), tags: permitted('conference.messages.templates.manage'),
     members: manage, invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
   const links = navigation.filter(n => visible[n.page] && workspace)
@@ -131,6 +135,8 @@ function ConferenceBusiness({ client, workspace, role, user, page, go, canReview
 }) {
   const api = useMemo(() => client.conference(workspace.id), [client, workspace.id])
   const rounds = useConferenceQuery(workspace.id, api.rounds)
+  if (page === 'templates') return <InstructionTemplates api={api} />
+  if (page === 'tags') return <MessageTemplates api={api} />
   if (page === 'audit') return <Audit api={api} />
   if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
   if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />

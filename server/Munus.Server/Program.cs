@@ -1,6 +1,7 @@
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
+using Munus.Conference;
 using Munus.Identity;
 using Munus.Persistence;
 using Munus.Workspaces;

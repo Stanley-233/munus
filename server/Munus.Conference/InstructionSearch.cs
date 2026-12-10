@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Persistence;
 
-namespace Munus.Workspaces;
+namespace Munus.Conference;
 
 public sealed record InstructionSearchRequest(string? Query, string[]? Statuses, string? Round,
     Guid? SubmitterId, string? Mode, int? Limit, string? Cursor);

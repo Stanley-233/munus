@@ -30,6 +30,7 @@ public static class IdentityModule
     public static void AddMunusIdentity(this IServiceCollection services)
     {
         services.AddSingleton(TimeProvider.System);
+        services.AddDataProtection();
         services.AddIdentityCore<Account>(options =>
         {
             options.Password.RequiredLength = 1;
@@ -64,6 +65,7 @@ public static class IdentityModule
         auth.MapGet("/me", (ClaimsPrincipal user) => TypedResults.Ok(new AccountResponse(
             user.UserId(), user.Identity!.Name!, user.HasClaim(claim => claim.Type == InstanceAdministrator))))
             .RequireAuthorization().Produces(401);
+        auth.MapPost("/resume", WindowSession.ResumeAsync).AllowAnonymous().Produces<SessionResponse>().Produces(401);
         auth.MapPost("/logout", LogoutAsync).RequireAuthorization().Produces(401);
     }
 
@@ -121,14 +123,16 @@ public static class IdentityModule
         Guid.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
     public static async Task<SessionResponse> IssueSessionAsync(
-        PlatformDb db, Account account, TimeProvider clock, CancellationToken cancellationToken)
+        PlatformDb db, Account account, TimeProvider clock, HttpContext http, CancellationToken cancellationToken)
     {
         var token = SecretToken.Create();
         var expiresAt = clock.GetUtcNow().AddHours(12);
         db.Sessions.Add(new Session(SecretToken.Hash(token), account.Id, expiresAt.ToUnixTimeSeconds()));
         await db.SaveChangesAsync(cancellationToken);
-        return new SessionResponse(token, expiresAt,
+        var session = new SessionResponse(token, expiresAt,
             new AccountResponse(account.Id, account.UserName!, account.IsInstanceAdministrator));
+        WindowSession.Remember(http, session);
+        return session;
     }
 
     private static async Task<IResult> LoginAsync(LoginRequest request, UserManager<Account> accounts,
@@ -146,7 +150,7 @@ public static class IdentityModule
             else if ((await signIn.CheckPasswordSignInAsync(account, password, lockoutOnFailure: true)).Succeeded)
             {
                 http.Response.Headers.CacheControl = "no-store";
-                return TypedResults.Ok(await IssueSessionAsync(db, account, clock, ct));
+                return TypedResults.Ok(await IssueSessionAsync(db, account, clock, http, ct));
             }
         }
         return TypedResults.Problem(statusCode: 401, title: "Invalid credentials",
@@ -169,7 +173,7 @@ public static class IdentityModule
                 { ["account"] = errors.Select(error => error.Description).ToArray() });
         }
 
-        var session = await IssueSessionAsync(db, account, clock, ct);
+        var session = await IssueSessionAsync(db, account, clock, http, ct);
         await transaction.CommitAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Created("/api/v1/auth/me", session);
@@ -179,6 +183,7 @@ public static class IdentityModule
     {
         var tokenHash = http.User.FindFirstValue(SessionAuthenticationHandler.SessionClaim);
         await db.Sessions.Where(session => session.TokenHash == tokenHash).ExecuteDeleteAsync(ct);
+        WindowSession.Forget(http);
         return TypedResults.NoContent();
     }
 

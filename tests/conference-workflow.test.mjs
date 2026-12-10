@@ -65,9 +65,12 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
   const bob = await joinDelegate('bob')
   const delegate = alice.accessToken
   const seat = base + '/members/' + alice.user.id + '/seat'
+  await request(admin, 'PUT', seat, { representation: 'France', seatShortName: ' FR ', roleName: 'Delegate' }, 204)
   await request(admin, 'PUT', seat, { representation: 'France', roleName: 'Delegate' }, 204)
   const members = await request(admin, 'GET', base + '/members')
   assert.equal(members.find(x => x.userId === alice.user.id).representation, 'France')
+  assert.equal(members.find(x => x.userId === alice.user.id).seatShortName, 'FR')
+  assert.equal((await request(delegate, 'GET', base + '/instructions/context')).seatShortName, 'FR')
   const permissions = ['conference.instructions.review', 'conference.rounds.manage',
     'conference.messages.publish', 'conference.audit.read']
   for (const workspace of [base, otherBase]) {
@@ -312,6 +315,115 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     await request(admin, 'DELETE', invitations + '/' + revoked.invitation.id, undefined, 204)
     await request(admin, 'POST', '/invitations/accept', { token: revoked.token }, 410)
     assert.deepEqual(await progress(revoked.invitation.id), [1, 3, 'revoked'])
+  })
+  await t.test('conference templates are shared, versioned and authorized independently from tags', async () => {
+    const room = await request(admin, 'POST', '/workspaces', { name: 'Template workshop' }, 201)
+    const w = '/workspaces/' + room.id
+    const templates = w + '/instruction-templates'
+    const tags = w + '/message-tags'
+    for (const [user, grant] of [[alice, 'conference.instructions.templates.manage'], [bob, 'conference.messages.templates.manage']]) {
+      const group = await request(admin, 'POST', w + '/groups', { name: grant, permissionKeys: [grant] }, 201)
+      const invitation = await request(admin, 'POST', w + '/invitations', { groupIds: [group.id] }, 201)
+      await request(user.accessToken, 'POST', '/invitations/accept', { token: invitation.token })
+    }
+    const chairs = await request(admin, 'POST', w + '/groups', { name: 'Chair', permissionKeys: permissions }, 201)
+    await request(admin, 'PUT', w + '/groups/' + chairs.id + '/members/' + chair.user.id, undefined, 204)
+    const definition = { name: '外交照会', titleMode: 'fixed', titlePattern: '【{席位简称}】{会期}：{subject} {field1} field{1}',
+      fields: [{ key: 'subject', label: '事由', kind: 'text', required: true },
+        { key: 'field1', label: '接收方', kind: 'text', description: '填写接收方全称。' },
+        { key: 'topics', label: '议题', kind: 'multiselect', options: ['甲', '乙'] }] }
+    await request(bob.accessToken, 'POST', templates, { definition }, 403)
+    await request(delegate, 'POST', tags, { name: '新闻' }, 403)
+    await request(delegate, 'POST', templates, { definition: { ...definition, titlePattern: '{未知}' } }, 400)
+    await request(delegate, 'POST', templates, { definition: { ...definition,
+      fields: [...definition.fields, { key: '席位简称', label: '简称', kind: 'text' }] } }, 400)
+    const first = await request(delegate, 'POST', templates, { definition })
+    assert.equal(first.isDefault, true)
+    const shared = await request(bob.accessToken, 'GET', templates + '/' + first.id)
+    assert.equal(shared.definition.fields.find(f => f.key === 'field1').description, '填写接收方全称。')
+    assert.equal((await request(bob.accessToken, 'GET', templates))[0].id, first.id)
+    const plain = { ...definition, titleMode: 'manual', titlePattern: null }
+    const another = await request(admin, 'POST', templates, { definition: plain })
+    await request(admin, 'PUT', templates + '/default', { id: another.id })
+    assert.equal((await request(bob.accessToken, 'GET', templates))[0].id, another.id)
+    const inputs = { templateId: first.id, templateVersion: 1, fieldValues: { subject: '休会', field1: '秘书处', topics: ['乙'] } }
+    const instr = w + '/instructions'
+    await request(bob.accessToken, 'POST', instr, { title: 'x', content: 'x' }, 400)
+    await request(bob.accessToken, 'POST', instr, { ...inputs, fieldValues: {} }, 400)
+    await request(bob.accessToken, 'POST', instr, { ...inputs, fieldValues: { subject: 'test', topics: ['丙'] } }, 400)
+    const item = await request(bob.accessToken, 'POST', instr, { ...inputs, title: '客户端标题' }, 201)
+    const target = instr + '/' + item.id
+    assert.equal((await request(bob.accessToken, 'GET', target)).revisions[0].title, '【bob】整场会议：休会 秘书处 秘书处')
+    const bobSeat = w + '/members/' + bob.user.id + '/seat'
+    await request(admin, 'PUT', bobSeat, { representation: '巴西联邦共和国', seatShortName: '巴西' }, 204)
+    await request(admin, 'PUT', bobSeat, { representation: '巴西联邦共和国', seatShortName: '' }, 204)
+    assert.equal((await request(bob.accessToken, 'GET', instr + '/context')).seatShortName, null)
+    await request(delegate, 'PUT', templates + '/' + first.id, { definition: plain, expectedVersion: 1 })
+    await request(delegate, 'PUT', templates + '/' + first.id, { definition, expectedVersion: 1 }, 409)
+    await request(bob.accessToken, 'POST', instr, inputs, 409)
+    await request(admin, 'DELETE', templates + '/' + first.id)
+    await request(admin, 'POST', target + '/reviews', { expectedVersion: 1, decision: 'returned', feedback: '补充理由' })
+    await request(bob.accessToken, 'POST', target + '/revisions', { ...inputs, expectedVersion: 2, fieldValues: { subject: '延长会期' } })
+    const revisions = (await request(bob.accessToken, 'GET', target)).revisions
+    assert.deepEqual(revisions.map(r => [r.templateVersion, r.fieldValues.subject]), [[1, '休会'], [1, '延长会期']])
+    assert.deepEqual(revisions.map(r => r.title), ['【bob】整场会议：休会 秘书处 秘书处', '【巴西联邦共和国】整场会议：延长会期'])
+    assert.equal((await request(bob.accessToken, 'GET', templates + '/' + first.id + '?version=1')).definition.titleMode, 'fixed')
+    await request(admin, 'GET', otherBase + '/instruction-templates/' + first.id, undefined, 404)
+
+    const news = await request(bob.accessToken, 'POST', tags, { name: '新闻' })
+    const policy = await request(admin, 'POST', tags, { name: '政策' })
+    await request(bob.accessToken, 'POST', tags, { name: '新闻' }, 409)
+    const msg = { audience: 'recipients', title: '提案', content: '宣读', recipients: [{ userId: alice.user.id }], tagIds: [news.id, policy.id] }
+    await request(bob.accessToken, 'POST', w + '/messages', msg, 403)
+    const sent = await request(admin, 'POST', w + '/messages', msg, 201)
+    await request(admin, 'POST', otherBase + '/messages', { ...msg, audience: 'conference', recipients: [] }, 400)
+    const feed = w + '/messages?tagId=' + news.id + '&query=' + encodeURIComponent('宣读')
+    assert.equal((await request(bob.accessToken, 'GET', feed)).length, 0)
+    assert.equal((await request(delegate, 'GET', feed))[0].tags.length, 2)
+    await request(bob.accessToken, 'PATCH', tags + '/' + news.id, { name: '局势更新' })
+    await request(bob.accessToken, 'DELETE', tags + '/' + news.id)
+    assert.equal((await request(delegate, 'GET', tags)).length, 1)
+    assert.ok((await request(delegate, 'GET', tags + '?includeArchived=true')).find(t => t.id === news.id).archived)
+    assert.ok((await request(delegate, 'GET', w + '/messages/' + sent.id)).tags.some(t => t.name === '局势更新'))
+    assert.equal((await request(delegate, 'GET', feed)).length, 1)
+    await request(admin, 'POST', w + '/messages', msg, 400)
+  })
+  await t.test('a reloaded window resumes only its own live session and cannot extend or revive it', async () => {
+    const key = crypto.randomUUID()
+    const auth = (path, headers, body) => fetch(url + '/api/v1/auth/' + path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
+    })
+    const login = await auth('login', { 'X-Munus-Window': key }, { username: 'alice', password })
+    assert.equal(login.status, 200)
+    const session = await login.json()
+    const ticket = login.headers.getSetCookie()[0]
+    assert.ok(ticket && /httponly/i.test(ticket) && /samesite=strict/i.test(ticket) && ticket.includes('path=/api/v1/auth/resume'))
+    assert.ok(!ticket.includes(key) && !ticket.includes(session.accessToken))
+    const headers = { Cookie: ticket.split(';')[0], 'X-Munus-Window': key }
+    const resume = () => auth('resume', headers)
+    const restored = await resume()
+    assert.equal(restored.status, 200)
+    const recovered = await restored.json()
+    assert.equal(recovered.accessToken, session.accessToken)
+    assert.equal(recovered.user.id, alice.user.id)
+    assert.equal(Math.floor(Date.parse(recovered.expiresAt) / 1000), Math.floor(Date.parse(session.expiresAt) / 1000))
+    assert.equal((await auth('resume', { 'X-Munus-Window': key })).status, 401)
+    assert.equal((await auth('resume', { ...headers, 'X-Munus-Window': crypto.randomUUID() })).status, 401)
+    const logout = await auth('logout', { ...headers, Authorization: 'Bearer ' + session.accessToken })
+    assert.equal(logout.status, 204)
+    assert.ok(logout.headers.getSetCookie().some(cookie => cookie.startsWith(headers.Cookie.split('=')[0] + '=;')))
+    assert.equal((await resume()).status, 401)
+
+    const next = await auth('login', { 'X-Munus-Window': key }, { username: 'alice', password })
+    assert.equal(next.status, 200)
+    headers.Cookie = next.headers.getSetCookie()[0].split(';')[0]
+    const { accessToken } = await next.json()
+    const { createHash } = await import('node:crypto')
+    const sqlite = new DatabaseSync(join(dir, 'munus.db'))
+    try {
+      sqlite.prepare('UPDATE Sessions SET ExpiresAt = 0 WHERE TokenHash = ?').run(createHash('sha256').update(accessToken).digest('hex').toUpperCase())
+    } finally { sqlite.close() }
+    assert.equal((await resume()).status, 401)
   })
   // A refused audit insert must roll back the review as well.
   const db = new DatabaseSync(join(dir, 'munus.db'))

@@ -5,11 +5,48 @@ const text = (description, required = false) => ({ type: 'string', description, 
 const id = text('从指令列表或详情取得的指令 ID。', true)
 const expectedVersion = { type: 'integer', required: true, description: '刚读取的 version，发生冲突时重新读取详情。' }
 const draft = {
-  title: text('指令标题。', true),
-  content: text('完整正文。', true),
+  title: text('手填标题。固定标题由服务端生成。'),
+  content: text('未使用模板时的完整正文。'),
+  templateId: text('本会已发布的模板 ID。'), templateVersion: { type: 'integer' },
+  fieldValues: { type: 'object', additionalProperties: true, description: '按模板稳定 key 填写，文本/单选为字符串，多选为字符串数组。' },
   type: text('指令类型。'),
 }
+const recordId = text('本会议内的记录 ID。', true)
+const strings = { type: 'array', items: { type: 'string' } }
+const templateDefinition = { type: 'object', required: true, additionalProperties: false, properties: {
+  name: text('模板名称', true), titleMode: { type: 'string', required: true, enum: ['manual', 'suggested', 'fixed'] },
+  titlePattern: text('用文字、{席位}、{席位简称}、{会期} 和 {字段key} 拼装标题。席位、简称和会期由系统提供，简称留空时沿用席位。自定义字段在 fields 中定义一次，标题里可以多次引用。'),
+  fields: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
+    key: text('唯一字段标识。只改显示名称时保留原标识。', true), label: text('代表在表单里看到的名称', true), kind: { type: 'string', required: true, enum: ['text','textarea','select','multiselect'] },
+    description: text('给代表看的填写说明'), required: { type: 'boolean' }, options: strings,
+  } } },
+} }
+const permissions = {
+  publish_instruction_template: 'conference.instructions.templates.manage',
+  set_default_instruction_template: 'conference.instructions.templates.manage',
+  archive_instruction_template: 'conference.instructions.templates.manage',
+  manage_message_tag: 'conference.messages.templates.manage',
+  list_message_recipients: 'conference.messages.publish', publish_message: 'conference.messages.publish',
+}
 const definitions = {
+  list_instruction_templates: { description: '列出本会已发布的指令模板与默认模板。', parameters: {} },
+  get_instruction_template: { description: '读取模板字段、标题规则，可指定历史版本。', parameters: { id: recordId, version: { type: 'integer' } } },
+  publish_instruction_template: { description: '把设计发布到当前会议。更新时传模板 ID 和所读版本。', parameters: {
+    definition: templateDefinition, id: text('更新时使用的模板 ID'), expectedVersion: { type: 'integer' } } },
+  set_default_instruction_template: { description: '设置本会默认指令模板。', parameters: { id: recordId } },
+  archive_instruction_template: { description: '归档指令模板，保留历史版本。', parameters: { id: recordId } },
+  list_message_tags: { description: '列出本会的消息标签，可包含已归档标签。', parameters: { includeArchived: { type: 'boolean' } } },
+  manage_message_tag: { description: '创建、改名或归档展示及筛选用的消息标签。', parameters: {
+    action: { type: 'string', required: true, enum: ['create','rename','archive'] }, id: text('改名或归档的标签 ID'), name: text('新名称') } },
+  list_messages: { description: '查询当前成员可读的消息摘要，默认 20 条。', parameters: {
+    query: text('标题或正文关键词'), tagId: text('标签 ID'), senderId: text('发布者 ID'), roundId: text('会期 ID'),
+    audience: { type: 'string', enum: ['conference','recipients'] }, limit: { type: 'integer' }, offset: { type: 'integer' } } },
+  get_message: { description: '读取一条可见消息的正文和标签。', parameters: { id: recordId } },
+  list_message_recipients: { description: '查询可投递的席位及其 ID。', parameters: {} },
+  publish_message: { description: '正式发布公开或非对称消息。编写草稿时在对话中起草。', parameters: {
+    title: text('标题', true), content: text('正文', true), audience: { type: 'string', required: true, enum: ['conference','recipients'] },
+    roundId: text('会期 ID'), tagIds: strings, recipients: { type: 'array', items: { type: 'object', additionalProperties: false,
+      properties: { userId: text('席位用户 ID', true), readableAt: { type: 'integer', description: '可读取的 Unix 毫秒时间，省略为立即。' } } } } } },
   list_instruction: {
     description: '在当前会议中按权限检索指令摘要。只问数量时用 count。默认按最近提交排序，返回 10 条。',
     parameters: {
@@ -47,6 +84,7 @@ export function conferenceTools(context, call) {
   const result = new Map()
   for (const [name, definition] of Object.entries(definitions)) {
     if (name === 'review_instruction' && !context.canReview) continue
+    if (permissions[name] && !context.permissionKeys?.includes(permissions[name])) continue
     const tool = defineTool({
       ...definition, name,
       description: definition.description + ' 当前会议与席位：' + context.label,

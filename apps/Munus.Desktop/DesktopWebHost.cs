@@ -77,6 +77,7 @@ internal static class DesktopWebHost
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         {
             UseProxy = false,
+            UseCookies = false,
             AllowAutoRedirect = false,
             AutomaticDecompression = DecompressionMethods.None,
         });

@@ -13,6 +13,8 @@ namespace Munus.Authorization;
 public static class WorkspaceAuthorization
 {
     public const string ManageInvitations = "workspace.invitations.manage";
+    public const string ManageInstructionTemplates = "conference.instructions.templates.manage";
+    public const string ManageMessageTemplates = "conference.messages.templates.manage";
     private const string Policy = "workspace-access";
 
     public static void AddWorkspaceAuthorization(this IServiceCollection services)
@@ -126,7 +128,8 @@ public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
         .SingleOrDefaultAsync(ct);
 
     public Task<bool> HasPermissionAsync(WorkspaceAccessInfo membership, string key, CancellationToken ct) =>
-        membership.CanAdminister && key == WorkspaceAuthorization.ManageInvitations
+        (membership.IsOwner && key is (WorkspaceAuthorization.ManageInstructionTemplates or WorkspaceAuthorization.ManageMessageTemplates))
+            || (membership.CanAdminister && key == WorkspaceAuthorization.ManageInvitations)
             ? Task.FromResult(true)
             : GrantedPermissions(membership).AnyAsync(permission => permission == key, ct);
 
@@ -137,6 +140,7 @@ public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
         {
             grants = grants.Append(WorkspaceAuthorization.ManageInvitations);
         }
+        if (membership.IsOwner) grants = grants.Append(WorkspaceAuthorization.ManageInstructionTemplates).Append(WorkspaceAuthorization.ManageMessageTemplates);
         return grants.Distinct().Order(StringComparer.Ordinal).ToArray();
     }
 

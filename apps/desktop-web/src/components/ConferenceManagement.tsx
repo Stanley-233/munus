@@ -10,6 +10,7 @@ import type {
   GroupResponse,
   InvitationResponse,
   PermissionCatalogResponse,
+  SeatDetails,
   WorkspaceAccessResponse,
   WorkspaceMemberResponse,
   WorkspaceResponse,
@@ -19,15 +20,19 @@ export type ManagementTab = 'invitations' | 'members'
 
 function SeatEditor({ member, onClose, onSave }: {
   member: WorkspaceMemberResponse; onClose: () => void
-  onSave: (representation: string, roleName: string) => Promise<void>
+  onSave: (seat: SeatDetails) => Promise<void>
 }) {
   const write = useWrite()
   return <MeetingDialog title={`编辑席位 · ${member.username}`} onClose={onClose} busy={write.busy}>
     <form className="meeting-form" onSubmit={e => {
       const field = formValues(e)
-      void write.run(() => onSave(field('representation'), field('roleName')))
+      void write.run(() => onSave({
+        representation: field('representation'), seatShortName: field('seatShortName'), roleName: field('roleName'),
+      }))
     }}>
-      <label>代表国家或组织<input name="representation" maxLength={150} defaultValue={member.representation ?? ''} /></label>
+      <label>席位<input name="representation" maxLength={150} defaultValue={member.representation ?? ''} /></label>
+      <label>席位简称<input name="seatShortName" maxLength={150} defaultValue={member.seatShortName ?? ''}
+        placeholder="可选，留空时标题使用席位名称" /></label>
       <label>职务<input name="roleName" maxLength={150} defaultValue={member.roleName ?? ''} /></label>
       {write.error && <p role="alert">{write.error}</p>}
       <button className="meeting-primary" disabled={write.busy}>保存席位</button>
@@ -288,8 +293,8 @@ export function ConferenceManagement({
             {bannerError && <p role="alert" className="meeting-error">{bannerError}</p>}
           </MeetingDialog>}
           {editingSeat && <SeatEditor key={editingSeat.userId} member={editingSeat}
-            onClose={() => setEditingSeat(null)} onSave={async (representation, roleName) => {
-              await client.updateSeat(workspace.id, editingSeat.userId, representation, roleName)
+            onClose={() => setEditingSeat(null)} onSave={async seat => {
+              await client.updateSeat(workspace.id, editingSeat.userId, seat)
               setEditingSeat(null)
               await refreshData()
             }} />}
