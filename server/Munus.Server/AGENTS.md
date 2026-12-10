@@ -1,0 +1,25 @@
+# 会议服务启动与管理
+
+## 启动服务
+
+在仓库根目录运行 `dotnet run --project server/Munus.Server`，也可使用 Rider 的 `Munus.Server: http` 配置。开发配置监听 `http://127.0.0.1:5073`，用 `Invoke-RestMethod http://127.0.0.1:5073/api/health` 检查服务。[启动配置](Properties/launchSettings.json)
+
+服务启动时在当前用户的本地应用数据目录 `Munus/Server` 下创建或打开 `munus.db` 并执行 EF Core 迁移。设置 `Munus__DataDirectory` 可指定其他目录。[宿主入口](Program.cs)
+
+## 初始化实例管理员
+
+在同一个 PowerShell 7.1+ 终端设置下列环境变量并启动服务。使用尚未注册的用户名，密码长度为 1–256 个字符。
+
+```powershell
+$env:Munus__Bootstrap__Username = 'admin'
+$env:Munus__Bootstrap__Password = Read-Host 'Munus 管理员密码' -MaskInput
+dotnet run --project server/Munus.Server
+```
+
+只要数据库中还没有实例管理员，就可以在下次启动时初始化，即使已有普通账号。数据库已有实例管理员时，服务会跳过初始化，部署环境可移除这两个变量。登录桌面端后，从左栏「系统管理」进入独立管理页，通过「返回工作台」回到会话。[初始化逻辑](../Munus.Identity/IdentityModule.cs)
+
+## 查看 API
+
+开发环境提供 [Scalar 交互文档](http://127.0.0.1:5073/scalar) 和 [OpenAPI JSON](http://127.0.0.1:5073/openapi/v1.json)。在 Scalar 中使用登录响应的 `accessToken` 进行 Bearer 授权。
+
+宿主将会议业务路由挂在已校验成员资格的工作区路由组下。账号会话、工作区管理和会议业务的入口见[后端开发](../AGENTS.md)。
