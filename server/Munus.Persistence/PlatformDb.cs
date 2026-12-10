@@ -108,7 +108,10 @@ public sealed class Account : IdentityUser<Guid>
     public bool IsInstanceAdministrator { get; set; }
 }
 
-public sealed record Session(string TokenHash, Guid UserId, long ExpiresAt);
+public sealed record Session(string TokenHash, Guid UserId, long ExpiresAt)
+{
+    public const string ClaimType = "munus:session";
+}
 public sealed record Workspace(Guid Id, string Name, Guid OwnerId)
 {
     public bool InstructionSubmissionPaused { get; set; }

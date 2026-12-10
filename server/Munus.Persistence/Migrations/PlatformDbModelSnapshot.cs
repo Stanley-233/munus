@@ -525,6 +525,27 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("InvitationGroups");
                 });
 
+            modelBuilder.Entity("Munus.Persistence.MessageRead", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ReadAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "MessageId", "UserId");
+
+                    b.HasIndex("ConferenceId", "UserId");
+
+                    b.ToTable("MessageRead");
+                });
+
             modelBuilder.Entity("Munus.Persistence.MessageRecipient", b =>
                 {
                     b.Property<Guid>("ConferenceId")
@@ -541,7 +562,7 @@ namespace Munus.Persistence.Migrations
 
                     b.HasKey("ConferenceId", "MessageId", "UserId");
 
-                    b.HasIndex("ConferenceId", "UserId");
+                    b.HasIndex("ConferenceId", "UserId", "ReadableAt");
 
                     b.ToTable("MessageRecipients");
                 });
@@ -909,6 +930,21 @@ namespace Munus.Persistence.Migrations
                     b.HasOne("Munus.Persistence.Invitation", null)
                         .WithMany("Groups")
                         .HasForeignKey("InvitationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.MessageRead", b =>
+                {
+                    b.HasOne("Munus.Persistence.ConferenceMessage", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

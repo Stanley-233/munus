@@ -35,6 +35,10 @@
 | `POST /messages` | 传 `title`、`content` 和可选的 `roundId`、`tagIds`。公开消息使用 `audience: "conference"`，非对称消息使用 `audience: "recipients"` 并传 `recipients: [{userId, readableAt?}]`。省略收件人的可见时间即刻投递。 |
 | `GET /messages/recipients`、`GET /messages/senders` | 前者供有发布权限的成员选择收件席位，返回用户 ID 与显示名。后者返回当前账号能读到的消息发布者 ID 和用户名。 |
 | `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按账号和投递时间读取消息。`query` 搜索标题或正文，可与 `senderId`、`audience`、`roundId`、`tagId` 组合筛选。发送人可查看投递名单，有发布权限时可撤回自己发出的消息。撤回后收件人无法从列表或详情读取。 |
+| `PUT /messages/{id}/read` | 打开可读消息后标为本账号已读，重复调用返回 204。自己发布的消息不计未读。列表和详情返回 `unread`，查询本身不会改变已读状态。 |
+| `GET /events` | 成员使用 Bearer 凭据订阅当前会议的 SSE。连接建立时返回该账号的收件快照，之后在可见状态变化时推送新快照。重连直接恢复当前状态。 |
+
+快照包含本账号可见范围内的投递数 `delivered`、撤回数 `revoked`、未读数 `unread`、收到的非对称消息累计数 `directDelivered`、最新未读非对称消息 ID `latestDirectId` 和时间轴版本 `timelineVersion`。非对称消息按收件人的现实 UTC `readableAt` 生效，到期前撤回就取消该席位的投递。读者需使用消息详情接口取得正文。已有可见消息在首次标记已读前计入未读；首次连接只恢复未读标记。
 
 ## 权限与审计
 

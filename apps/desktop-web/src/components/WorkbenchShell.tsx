@@ -16,6 +16,7 @@ import { Overview, Rounds, Audit } from './conference/Overview.tsx'
 import { Timeline } from './conference/Timeline.tsx'
 import { useConferenceQuery } from './conference/data.ts'
 import { ReadState } from './conference/QueryState.tsx'
+import { useInbox } from './conference/inboxState.ts'
 import { getMeetingLayout, showMeetingContent, subscribeMeetingLayout } from '../dsh/conferenceBridge.ts'
 import '../styles/meeting.css'
 
@@ -55,6 +56,8 @@ const navigation: { page: Page; label: string; icon: LucideIcon; section: string
 export function WorkbenchShell(props: WorkbenchShellProps) {
   const { workspaces, activeWorkspaceId, activeAccess, user, client } = props
   const workspace = workspaces.find(w => w.id === activeWorkspaceId)
+  const { unread } = useInbox()
+  const messageLabel = unread ? `会议消息（${unread} 条未读）` : '会议消息'
   const [selected, setSelected] = useState<Page>('overview')
   const layout = useSyncExternalStore(subscribeMeetingLayout, getMeetingLayout)
   const [modal, setModal] = useState<'create' | 'join' | null>(props.pendingInviteToken ? 'join' : null)
@@ -93,7 +96,9 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
         {sections.map(section => {
         const items = links.filter(n => n.section === section)
         return items.length > 0 && <section key={section} aria-label={section}><h2>{section}</h2>{items.map(({ page: id, label, icon: Icon }) =>
-          <button key={id} title={label} aria-label={label} aria-current={layout.content && page === id ? 'page' : undefined} onClick={() => visit(id)}><Icon /><span>{label}</span></button>)}</section>
+          <button key={id} title={id === 'messages' ? messageLabel : label} aria-label={id === 'messages' ? messageLabel : label}
+            aria-current={layout.content && page === id ? 'page' : undefined} onClick={() => visit(id)}><Icon /><span>{label}</span>
+            {id === 'messages' && unread > 0 && <span className="meeting-unread-count">{unread}</span>}</button>)}</section>
       })}</nav>
       <div className="meeting-sidebar-foot">
         <button title="创建会议" onClick={() => setModal('create')}><Plus /><span>创建会议</span></button>
@@ -105,7 +110,8 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
         <option value="chat">AI 对话</option>
         {!workspace && <option value="overview">我的会议</option>}
         {sections.map(section => <optgroup key={section} label={section}>
-          {links.filter(n => n.section === section).map(n => <option key={n.page} value={n.page}>{n.label}</option>)}
+          {links.filter(n => n.section === section).map(n => <option key={n.page} value={n.page}>
+            {n.page === 'messages' && unread > 0 ? `会议消息 · ${unread > 99 ? '99+' : unread}` : n.label}</option>)}
         </optgroup>)}</select>
         <button aria-label="创建会议" title="创建会议" onClick={() => setModal('create')}><Plus /></button>
         <button aria-label="通过邀请加入" title="通过邀请加入" onClick={() => setModal('join')}><Ticket /></button>

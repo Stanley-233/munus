@@ -1,10 +1,12 @@
-import { useState } from 'react'
-import { ChevronRight, Mail, Search, Send } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { ChevronRight, Mail, MailOpen, Search, Send } from 'lucide-react'
 import type { MessageRow, MessageUser, Round } from '../../api/conference.ts'
 import { simulationStamp } from '../../api/timeline.ts'
 import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
 import { Empty, ReadState, Refresh, RoundField } from './QueryState.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
+import { useInbox } from './inboxState.ts'
+import { formatApiError } from '../../api/munusClient.ts'
 
 const audienceLabels = { conference: '公开消息', recipients: '非对称消息' }
 const audienceOptions = Object.entries(audienceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)
@@ -23,7 +25,8 @@ function MessageTags({ tags, filter }: { tags: MessageRow['tags']; filter?: (id:
 
 export function MessageList({ items, select, filterTag }: { items: MessageRow[]; select: (id: string) => void; filterTag?: (id: string) => void }) {
   return <ul className="meeting-messages">{items.map(m => <li key={m.id}><button onClick={() => select(m.id)}>
-    <Mail size={17} /><span><strong>{m.title}</strong><small>{messageMetadata(m)}</small></span><ChevronRight size={15} />
+    {m.unread ? <Mail className="meeting-unread-icon" size={17} aria-label="未读" role="img" /> : <MailOpen size={17} />}
+    <span><strong>{m.title}</strong><small>{messageMetadata(m)}</small></span><ChevronRight size={15} />
   </button><MessageTags tags={m.tags} filter={filterTag} /></li>)}</ul>
 }
 
@@ -33,13 +36,14 @@ export function Messages({ api, userId, rounds, canPublish }: { api: ConferenceA
   const [tag, setTag] = useState('')
   const tags = useConferenceQuery('all-message-tags', signal => api.tags(signal, true))
   const [sender, setSender] = useState<MessageUser | null>(null)
-  const senders = useConferenceQuery('message-senders', api.messageSenders)
+  const { messagesChange } = useInbox()
+  const senders = useConferenceQuery('message-senders', api.messageSenders, undefined, messagesChange)
   const filters = new URLSearchParams()
   if (query.trim()) filters.set('query', query.trim())
   if (audience) filters.set('audience', audience)
   if (tag) filters.set('tagId', tag)
   if (sender) filters.set('senderId', sender.userId)
-  const list = useConferenceQuery(filters.toString(), signal => api.messages(signal, filters))
+  const list = useConferenceQuery(filters.toString(), signal => api.messages(signal, filters), undefined, messagesChange)
   const [selected, setSelected] = useState<string | null>(null)
   const [compose, setCompose] = useState(false)
   const refresh = () => { list.refresh(); senders.refresh(); tags.refresh() }
@@ -102,13 +106,25 @@ function Compose({ api, rounds, onClose, onSaved }: { api: ConferenceApi; rounds
 export function MessageReader({ api, id, userId, canPublish, onClose, onRevoked }: {
   api: ConferenceApi; id: string; userId: string; canPublish: boolean; onClose: () => void; onRevoked: () => void
 }) {
-  const detail = useConferenceQuery(id, signal => api.message(id, signal))
+  const { messagesChange } = useInbox()
+  const detail = useConferenceQuery(id, signal => api.message(id, signal), undefined, messagesChange)
   const write = useWrite()
   const [confirm, setConfirm] = useState(false)
   const item = detail.data
+  const [readError, setReadError] = useState('')
+  const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    if (!item?.unread || item.id !== id) return
+    let active = true
+    void api.markRead(id).then(() => { if (active) setReadError('') }).catch(err => {
+      if (active) setReadError(formatApiError(err, '未能同步已读状态。'))
+    })
+    return () => { active = false }
+  }, [api, id, item?.id, item?.unread, attempt])
   return <MeetingDialog title={item?.title ?? '消息详情'} onClose={onClose} busy={write.busy}>
     {item ? <><p className="meeting-muted">{messageMetadata(item)}</p>
       <MessageTags tags={item.tags} /><p className="meeting-prose">{item.content}</p>
+      {item.unread && readError && <p role="alert">{readError} <button onClick={() => setAttempt(n => n + 1)}>重试</button></p>}
       {canPublish && item.senderId === userId && <button className="meeting-secondary" disabled={write.busy} onClick={() => {
         if (!confirm) setConfirm(true)
         else void write.run(async () => { await api.revoke(id); onRevoked() })

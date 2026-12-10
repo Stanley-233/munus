@@ -381,6 +381,7 @@ export class MunusClient {
     const write = (path: string, method: string, body?: unknown) => this.requestJson(base + path, { method, authenticated: true, body })
     return {
       context: (signal: AbortSignal) => this.instructionContext(workspaceId, signal),
+      events: (signal: AbortSignal) => this.send(base + '/events', { method: 'GET', authenticated: true, accept: 'text/event-stream', signal }),
       timeline: (signal: AbortSignal) => get<TimelineState>('/timeline', signal),
       timelineAnchors: (before: number | undefined, signal: AbortSignal) =>
         get<AnchorPage>('/timeline/anchors' + (before ? '?beforeVersion=' + before : ''), signal),
@@ -405,6 +406,7 @@ export class MunusClient {
       messages: (signal: AbortSignal, filters?: URLSearchParams) => get<MessageRow[]>('/messages' + (filters?.size ? '?' + filters : ''), signal),
       messageSenders: (signal: AbortSignal) => get<MessageUser[]>('/messages/senders', signal),
       message: (id: string, signal: AbortSignal) => get<MessageDetail>(`/messages/${id}`, signal),
+      markRead: (id: string) => this.requestEmpty(base + '/messages/' + id + '/read', { method: 'PUT', authenticated: true }),
       recipients: (signal: AbortSignal) => get<MessageUser[]>('/messages/recipients', signal),
       publish: (body: { title: string; content: string; roundId: string | null; audience: string; tagIds?: string[]; recipients: { userId: string }[] }) => post('/messages', body),
       revoke: (id: string) => this.requestEmpty(base + '/messages/' + id, { method: 'DELETE', authenticated: true }),
@@ -499,7 +501,7 @@ export class MunusClient {
     options: RequestOptions,
   ): Promise<Response> {
     const headers: Record<string, string> = {
-      Accept: 'application/json, application/problem+json',
+      Accept: options.accept ?? 'application/json, application/problem+json',
       'X-Munus-Client': options.source ?? 'ui',
     }
     if (options.windowKey) headers['X-Munus-Window'] = options.windowKey
@@ -542,6 +544,7 @@ export class MunusClient {
 }
 
 interface RequestOptions {
+  accept?: string
   windowKey?: string
   method: string
   body?: unknown

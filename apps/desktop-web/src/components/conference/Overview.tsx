@@ -7,6 +7,7 @@ import { InstructionReader, InstructionTable } from './Instructions.tsx'
 import { MessageList, MessageReader } from './Messages.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
 import { OverviewClock } from './Timeline.tsx'
+import { useInbox } from './inboxState.ts'
 
 export function Overview({ api, userId, name, role, rounds, review, canPublish, go }: {
   api: ConferenceApi; userId: string; name: string; role: string; rounds: ReturnType<typeof useConferenceQuery<Round[]>>; review: boolean; canPublish: boolean
@@ -16,7 +17,8 @@ export function Overview({ api, userId, name, role, rounds, review, canPublish, 
   const [message, setMessage] = useState<string | null>(null)
   const recent = useConferenceQuery('overview-instructions-' + (review ? 'all' : userId), signal =>
     api.instructions(new URLSearchParams({ limit: '4', ...(review ? {} : { submitterId: userId }) }), signal))
-  const messages = useConferenceQuery('overview-messages', signal => api.messages(signal, new URLSearchParams({ limit: '3' })))
+  const { messagesChange } = useInbox()
+  const messages = useConferenceQuery('overview-messages', signal => api.messages(signal, new URLSearchParams({ limit: '3' })), undefined, messagesChange)
   return <>
     <div className="meeting-title"><div><h1>{name}</h1><p className="meeting-muted">我的身份 · {role}</p></div>
       <Refresh onClick={() => { rounds.refresh(); recent.refresh(); messages.refresh() }} /></div>

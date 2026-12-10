@@ -194,6 +194,80 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     { title: 'Start', content: 'Second round', audience: 'conference', roundId: second.id }, 201)
   assert.equal((await request(bob.accessToken, 'GET', messages))[0].id, announcement.id)
 
+  await t.test('SSE delivers only readable mail, synchronizes read receipts and restores the inbox on reconnect', async () => {
+    await request(null, 'GET', base + '/events', undefined, 401)
+    await request(delegate, 'GET', otherBase + '/events', undefined, 403)
+    const listen = async (token, workspace = base) => {
+      const controller = new AbortController()
+      const response = await fetch(url + '/api/v1' + workspace + '/events', {
+        headers: { Authorization: 'Bearer ' + token }, signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
+      })
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get('Content-Type'), /text\/event-stream/)
+      const reader = response.body.pipeThrough(new TextDecoderStream()).getReader()
+      let buffer = ''
+      const next = async () => {
+        for (;;) {
+          const boundary = buffer.indexOf('\n\n')
+          if (boundary >= 0) {
+            const frame = buffer.slice(0, boundary)
+            buffer = buffer.slice(boundary + 2)
+            if (frame.startsWith('data:')) return JSON.parse(frame.slice(5))
+            continue
+          }
+          const { value, done } = await reader.read()
+          assert.equal(done, false)
+          buffer += value
+        }
+      }
+      return { next, close: async () => { await reader.cancel(); controller.abort() } }
+    }
+    const streams = []
+    try {
+      const aliceFeed = await listen(delegate); streams.push(aliceFeed)
+      const bobFeed = await listen(bob.accessToken); streams.push(bobFeed)
+      const aliceStart = await aliceFeed.next()
+      const bobStart = await bobFeed.next()
+      assert.equal(aliceStart.unread, 1)
+      assert.equal(bobStart.directDelivered, 0)
+      const withdrawn = await request(admin, 'POST', messages, { ...message, recipients: [
+        { userId: bob.user.id, readableAt: Date.now() + 450 }] }, 201)
+      await request(admin, 'DELETE', messages + '/' + withdrawn.id, undefined, 204)
+      const later = Date.now() + 750
+      const cable = await request(admin, 'POST', messages, { ...message, recipients: [{ userId: alice.user.id, readableAt: later }] }, 201)
+      const cablePath = messages + '/' + cable.id
+      await request(delegate, 'PUT', cablePath + '/read', undefined, 404)
+      const arrived = await aliceFeed.next()
+      assert.ok(Date.now() >= later)
+      assert.equal(arrived.latestDirectId, cable.id)
+      assert.equal(arrived.unread, 2)
+      assert.equal((await request(delegate, 'GET', cablePath)).unread, true)
+      await Promise.all([1, 2].map(() => request(delegate, 'PUT', cablePath + '/read', undefined, 204)))
+      assert.equal((await aliceFeed.next()).unread, 1)
+      assert.equal((await request(delegate, 'GET', cablePath)).unread, false)
+      assert.equal((await request(admin, 'GET', cablePath)).unread, false)
+      await request(bob.accessToken, 'PUT', cablePath + '/read', undefined, 404)
+      await request(admin, 'DELETE', cablePath, undefined, 204)
+      assert.equal((await aliceFeed.next()).revoked, arrived.revoked + 1)
+      const bulletin = await request(admin, 'POST', messages, { title: 'Briefing', content: 'Agenda', audience: 'conference' }, 201)
+      const bobNext = await bobFeed.next()
+      assert.equal(bobNext.delivered, bobStart.delivered + 1)
+      assert.equal(bobNext.directDelivered, 0)
+      assert.equal(bobNext.latestDirectId, null)
+      await request(delegate, 'PUT', messages + '/' + bulletin.id + '/read', undefined, 204)
+      await request(admin, 'DELETE', messages + '/' + bulletin.id, undefined, 204)
+      const otherWindow = await listen(delegate); streams.push(otherWindow)
+      assert.equal((await otherWindow.next()).unread, 1)
+      const timelineBase = '/workspaces/' + (await request(admin, 'POST', '/workspaces', { name: 'Clock feed' }, 201)).id
+      const otherFeed = await listen(admin, timelineBase); streams.push(otherFeed)
+      const otherStart = await otherFeed.next()
+      assert.equal(otherStart.unread, 0)
+      await request(admin, 'POST', timelineBase + '/timeline/anchors', { expectedVersion: 0, action: 'setTime', rate: 0,
+        time: { era: 'BCE', year: 450, month: 1, day: 1 } })
+      assert.equal((await otherFeed.next()).timelineVersion, 1)
+    } finally { await Promise.all(streams.map(stream => stream.close())) }
+  })
+
   await t.test('message search combines title or body text with publisher, audience and round within the readable feed', async () => {
     const publishers = await request(admin, 'POST', base + '/groups',
       { name: 'Publishers', permissionKeys: ['conference.messages.publish'] }, 201)

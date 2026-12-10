@@ -5,6 +5,7 @@ import { simulationDate, simulationDay, simulationHms, type SimulationDate, type
 import { dateTime, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
 import { MeetingDialog } from './MeetingDialog.tsx'
 import { Empty, ReadState } from './QueryState.tsx'
+import { useInbox } from './inboxState.ts'
 
 const actionLabels: Record<TimelineAction, string> = { setTime: '设定时间', setRate: '调整流速', pause: '暂停', resume: '恢复' }
 
@@ -18,7 +19,9 @@ function currentDate(state: Sample) {
 }
 
 function useTimeline(api: ConferenceApi) {
-  return useConferenceQuery('timeline', async signal => ({ ...await api.timeline(signal), receivedAt: performance.now() }), 5000)
+  const { timelineChange, connected } = useInbox()
+  // Recalibrate after sleep or clock drift even when the current anchor has not changed.
+  return useConferenceQuery('timeline', async signal => ({ ...await api.timeline(signal), receivedAt: performance.now() }), connected ? 60000 : 5000, timelineChange)
 }
 
 function SimulationClock({ state }: { state: Sample }) {

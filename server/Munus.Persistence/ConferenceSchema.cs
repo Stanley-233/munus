@@ -64,6 +64,7 @@ public sealed class ConferenceMessage : ConferenceEntry
 }
 
 public sealed record MessageRecipient(Guid ConferenceId, Guid MessageId, Guid UserId, long ReadableAt);
+public sealed record MessageRead(Guid ConferenceId, Guid MessageId, Guid UserId, long ReadAt);
 
 public sealed record AuditEvent(long Id, Guid ConferenceId, Guid ActorId, string Source, string Action,
     string TargetType, Guid TargetId, Guid? RelatedId, long OccurredAt, string? DetailsJson);
@@ -102,9 +103,15 @@ internal static class ConferenceSchema
             .HasForeignKey(x => new { x.ConferenceId, x.SenderId }).OnDelete(DeleteBehavior.Restrict);
         var recipients = model.Entity<MessageRecipient>();
         recipients.HasKey(x => new { x.ConferenceId, x.MessageId, x.UserId });
+        recipients.HasIndex(x => new { x.ConferenceId, x.UserId, x.ReadableAt });
         recipients.HasOne<ConferenceMessage>().WithMany().HasForeignKey(x => new { x.ConferenceId, x.MessageId });
         recipients.HasOne<WorkspaceMember>().WithMany().HasForeignKey(x => new { x.ConferenceId, x.UserId })
             .OnDelete(DeleteBehavior.Restrict);
+
+        var reads = model.Entity<MessageRead>();
+        reads.HasKey(x => new { x.ConferenceId, x.MessageId, x.UserId });
+        reads.HasOne<ConferenceMessage>().WithMany().HasForeignKey(x => new { x.ConferenceId, x.MessageId });
+        reads.HasOne<WorkspaceMember>().WithMany().HasForeignKey(x => new { x.ConferenceId, x.UserId });
 
         var audit = model.Entity<AuditEvent>();
         audit.HasKey(x => x.Id);

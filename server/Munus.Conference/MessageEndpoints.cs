@@ -21,14 +21,35 @@ internal static class MessageEndpoints
              select new { m.UserId, Name = m.Representation == null ? u.UserName : m.Representation + " · " + u.UserName })
             .ToArrayAsync(ct)).RequireWorkspacePermission(ConferenceEndpoints.Publish);
         messages.MapGet("/{id:guid}", GetAsync);
-        messages.MapPost("", PublishAsync).RequireWorkspacePermission(ConferenceEndpoints.Publish);
-        messages.MapDelete("/{id:guid}", RevokeAsync).RequireWorkspacePermission(ConferenceEndpoints.Publish);
+        messages.MapPut("/{id:guid}/read", MarkReadAsync).WithMetadata(new WorkspaceChanges.NotifyAfterCommit());
+        messages.MapPost("", PublishAsync).RequireWorkspacePermission(ConferenceEndpoints.Publish).WithMetadata(new WorkspaceChanges.NotifyAfterCommit());
+        messages.MapDelete("/{id:guid}", RevokeAsync).RequireWorkspacePermission(ConferenceEndpoints.Publish).WithMetadata(new WorkspaceChanges.NotifyAfterCommit());
     }
 
-    private static IQueryable<ConferenceMessage> VisibleMessages(Guid workspaceId, Guid userId, long now, PlatformDb db) =>
-        db.Messages.Where(x => x.ConferenceId == workspaceId && x.RevokedAt == null &&
+    internal static IQueryable<ConferenceMessage> DeliveredMessages(Guid workspaceId, Guid userId, long now, PlatformDb db) =>
+        db.Messages.Where(x => x.ConferenceId == workspaceId &&
             (x.IsBroadcast || x.SenderId == userId || db.MessageRecipients.Any(r =>
-                r.ConferenceId == workspaceId && r.MessageId == x.Id && r.UserId == userId && r.ReadableAt <= now)));
+                r.ConferenceId == workspaceId && r.MessageId == x.Id && r.UserId == userId && r.ReadableAt <= now &&
+                (x.RevokedAt == null || r.ReadableAt <= x.RevokedAt))));
+
+    private static IQueryable<ConferenceMessage> VisibleMessages(Guid workspaceId, Guid userId, long now, PlatformDb db) =>
+        DeliveredMessages(workspaceId, userId, now, db).Where(m => m.RevokedAt == null);
+
+    private static async Task<IResult> MarkReadAsync(Guid workspaceId, Guid id, HttpContext http, PlatformDb db, TimeProvider clock, CancellationToken ct)
+    {
+        var actor = http.ActorId();
+        var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        var message = await VisibleMessages(workspaceId, actor, now, db).Where(m => m.Id == id)
+            .Select(m => new { m.SenderId }).SingleOrDefaultAsync(ct);
+        if (message == null) return TypedResults.NotFound();
+        var reads = db.Set<MessageRead>();
+        if (message.SenderId != actor && !await reads.AnyAsync(r => r.ConferenceId == workspaceId && r.UserId == actor && r.MessageId == id, ct))
+        {
+            reads.Add(new(workspaceId, id, actor, now));
+            await db.SaveChangesAsync(ct);
+        }
+        return TypedResults.NoContent();
+    }
 
     private static async Task<IResult> ListSendersAsync(Guid workspaceId, HttpContext http,
         TimeProvider clock, PlatformDb db, CancellationToken ct)
@@ -42,7 +63,8 @@ internal static class MessageEndpoints
     private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, Guid? senderId, string? audience, string? query, Guid? tagId, int? limit, int? offset,
         HttpContext http, TimeProvider clock, PlatformDb db, CancellationToken ct)
     {
-        var messages = VisibleMessages(workspaceId, http.ActorId(), clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
+        var actor = http.ActorId();
+        var messages = VisibleMessages(workspaceId, actor, clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
         if (tagId != null) messages = messages.Where(m => db.Set<MessageTagLink>().Any(l =>
             l.ConferenceId == workspaceId && l.MessageId == m.Id && l.TagId == tagId));
         if (limit is < 1 or > 100 || offset is < 0) return TypedResults.BadRequest("无效的分页参数。");
@@ -63,6 +85,7 @@ internal static class MessageEndpoints
         var result = from m in messages join u in db.Users on m.SenderId equals u.Id
             orderby m.CreatedAt descending, m.Id
             select new { m.Id, m.RoundId, m.Title, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.SimulationAtMs, m.IsBroadcast,
+                unread = m.SenderId != actor && !db.Set<MessageRead>().Any(r => r.ConferenceId == workspaceId && r.MessageId == m.Id && r.UserId == actor),
                 tags = (from link in db.Set<MessageTagLink>() join tag in db.Set<MessageTag>()
                     on new { link.ConferenceId, Id = link.TagId } equals new { tag.ConferenceId, tag.Id }
                     where link.ConferenceId == m.ConferenceId && link.MessageId == m.Id orderby tag.Name
@@ -77,7 +100,8 @@ internal static class MessageEndpoints
         var visible = VisibleMessages(workspaceId, actor, clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
         var message = await (from m in visible join u in db.Users on m.SenderId equals u.Id
             where m.Id == id
-            select new { m.Id, m.RoundId, m.Title, m.Content, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.SimulationAtMs, m.IsBroadcast })
+            select new { m.Id, m.RoundId, m.Title, m.Content, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.SimulationAtMs, m.IsBroadcast,
+                unread = m.SenderId != actor && !db.Set<MessageRead>().Any(r => r.ConferenceId == workspaceId && r.MessageId == m.Id && r.UserId == actor) })
             .SingleOrDefaultAsync(ct);
         if (message == null) return TypedResults.NotFound();
         var recipients = actor == message.SenderId
@@ -88,7 +112,7 @@ internal static class MessageEndpoints
             on new { link.ConferenceId, Id = link.TagId } equals new { tag.ConferenceId, tag.Id }
             where link.ConferenceId == workspaceId && link.MessageId == id orderby tag.Name
             select new { tag.Id, tag.Name, tag.Archived }).ToArrayAsync(ct);
-        return TypedResults.Ok(new { tags, message.Id, message.RoundId, message.Title, message.Content,
+        return TypedResults.Ok(new { tags, message.unread, message.Id, message.RoundId, message.Title, message.Content,
             message.SenderId, message.SenderName, message.CreatedAt, message.SimulationAtMs, message.IsBroadcast, recipients });
     }
 

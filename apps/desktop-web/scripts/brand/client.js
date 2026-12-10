@@ -111,7 +111,14 @@ window.__ModuleLoader__.load({
               return () => { unsubscribe(); remove?.() }
             })
           }
-          panel('munus-conference', '会议工作台', 20, IconGlobeOutlineRegular, Boolean, conference.openConference)
+          function ConferenceIcon({ size }) {
+            const state = useSyncExternalStore(conference.subscribe, conference.getSnapshot)
+            return createElement('span', { className: 'munus-conference-icon',
+              title: state?.unread ? `会议消息 · ${state.unread} 条未读` : undefined },
+              createElement(IconGlobeOutlineRegular, { size }),
+              state?.unread > 0 && createElement('span', { className: 'meeting-unread-dot', 'aria-label': `${state.unread} 条未读`, role: 'img' }))
+          }
+          panel('munus-conference', '会议工作台', 20, ConferenceIcon, Boolean, conference.openConference)
           panel('munus-admin', '系统管理', 21, IconSettingsOutlineRegular, state => state?.isInstanceAdministrator, conference.openAdmin)
         })
         ctx.inject(['inputTriggers'], scope => {

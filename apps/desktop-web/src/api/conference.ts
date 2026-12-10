@@ -22,7 +22,7 @@ export interface InstructionDetail {
   revisions: Revision[]
   reviews: { id: string; revisionNumber: number; toStatus: InstructionStatus; feedback: string | null; internalNote?: string; createdAt: number; simulationAtMs: number | null }[]
 }
-export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; simulationAtMs: number | null; isBroadcast: boolean }
+export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; simulationAtMs: number | null; isBroadcast: boolean; unread: boolean }
 export interface MessageDetail extends MessageRow { content: string; recipients: { userId: string; readableAt: number }[] | null }
 export interface MessageUser { userId: string; name: string }
 export interface AuditRow { id: number; action: string; source: string; actorId: string; actorName?: string | null; occurredAt: number }

@@ -1,6 +1,7 @@
 // Public presentation state shared with the separately loaded DSH client plugin.
 // Credentials and the authenticated API client stay inside OnlineWorkspace.
 export interface ConferenceSnapshot {
+  unread?: number
   username: string
   isInstanceAdministrator: boolean
   workspace: { id: string; name: string; role: string } | null
@@ -10,7 +11,15 @@ let snapshot: ConferenceSnapshot | null = null
 const listeners = new Set<() => void>()
 
 export function publishConference(next: ConferenceSnapshot | null) {
+  if (next && next.workspace?.id === snapshot?.workspace?.id && next.username === snapshot?.username)
+    next.unread = snapshot.unread
   snapshot = next
+  for (const notify of listeners) notify()
+}
+
+export function publishInboxCount(workspaceId: string, unread: number) {
+  if (!snapshot || snapshot.workspace?.id !== workspaceId || snapshot.unread === unread) return
+  snapshot = { ...snapshot, unread }
   for (const notify of listeners) notify()
 }
 

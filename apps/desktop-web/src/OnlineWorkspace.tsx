@@ -9,6 +9,7 @@ import type {
 } from './api/types.ts'
 import { AuthScreen } from './components/AuthScreen.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
+import { ConferenceInbox } from './components/conference/ConferenceInbox.tsx'
 import { accountEvent, adminEvent, conferenceEvent, getMeetingLayout, logoutEvent, publishConference, showMeetingContent } from './dsh/conferenceBridge.ts'
 import { InstanceAdmin } from './components/InstanceAdmin.tsx'
 import { bindInstructionTools } from './dsh/instructionTools.ts'
@@ -253,14 +254,6 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
     setSurface('chat')
     requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus())
   }
-  if (surface === 'admin' && user?.isInstanceAdministrator) {
-    return <InstanceAdmin client={client} user={user} onBack={() => {
-      back('系统管理')
-      void handleRefreshWorkspaces().catch(err => {
-        setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))
-      })
-    }} />
-  }
   if (!user) {
     if (!authOpen) return null
     return (
@@ -274,10 +267,14 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
       />
     )
   }
-  if (surface !== 'conference') return null
-
-  return (
-    <WorkbenchShell
+  const inboxWorkspace = activeAccess ? activeWorkspaceId : null
+  return <ConferenceInbox key={user.id + '/' + inboxWorkspace} client={client} userId={user.id} workspaceId={inboxWorkspace}
+    onForbidden={() => { setAccessRecord(null); void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))) }}>
+    {surface === 'admin' && user.isInstanceAdministrator && <InstanceAdmin client={client} user={user} onBack={() => {
+      back('系统管理')
+      void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。')))
+    }} />}
+    {surface === 'conference' && <WorkbenchShell
       onClose={() => {
         if (getMeetingLayout().content) showMeetingContent(false)
         back('会议工作台')
@@ -296,8 +293,8 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
       onRefreshWorkspaces={handleRefreshWorkspaces}
       onWorkspaceJoined={handleWorkspaceJoined}
       onRefreshAccess={handleRefreshWorkspaces}
-    />
-  )
+    />}
+  </ConferenceInbox>
 }
 
 export default OnlineWorkspace

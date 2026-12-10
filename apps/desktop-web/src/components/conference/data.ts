@@ -29,7 +29,7 @@ export const dateTime = (value: number) => new Date(value).toLocaleString('zh-CN
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 })
 
-export function useConferenceQuery<T>(key: string, fetchData: (signal: AbortSignal) => Promise<T>, pollMs?: number) {
+export function useConferenceQuery<T>(key: string, fetchData: (signal: AbortSignal) => Promise<T>, pollMs?: number, change?: string | number) {
   const read = useEffectEvent(fetchData)
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<{ key: string; data?: T; error?: string }>()
@@ -49,7 +49,7 @@ export function useConferenceQuery<T>(key: string, fetchData: (signal: AbortSign
     }
     void load()
     return () => { controller.abort(); clearTimeout(timer) }
-  }, [request, pollMs])
+  }, [request, pollMs, change])
   return { ...(result?.key === request ? result : {}), refresh: () => setRevision(x => x + 1) }
 }
 

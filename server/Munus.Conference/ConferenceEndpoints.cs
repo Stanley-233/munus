@@ -38,6 +38,7 @@ public static class ConferenceEndpoints
         workspace.MapDesignEndpoints();
         workspace.MapInstructionEndpoints();
         workspace.MapMessageEndpoints();
+        workspace.MapGet("/events", ConferenceEventStream.StreamAsync).Produces(200, contentType: "text/event-stream");
         workspace.MapGet("/audit", ListAuditAsync).RequireWorkspacePermission(ReadAudit).WithTags("Audit");
         workspace.MapGet("/audit/filters", AuditFiltersAsync).RequireWorkspacePermission(ReadAudit).WithTags("Audit");
     }

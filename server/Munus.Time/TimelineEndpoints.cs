@@ -20,7 +20,8 @@ public static class TimelineEndpoints
         var timeline = workspace.MapGroup("/timeline").WithTags("Timeline");
         timeline.MapGet("", ReadAsync);
         timeline.MapGet("/anchors", HistoryAsync).RequireWorkspacePermission(WorkspaceAuthorization.ManageTimeline);
-        timeline.MapPost("/anchors", ChangeAsync).RequireWorkspacePermission(WorkspaceAuthorization.ManageTimeline);
+        timeline.MapPost("/anchors", ChangeAsync).RequireWorkspacePermission(WorkspaceAuthorization.ManageTimeline)
+            .WithMetadata(new WorkspaceChanges.NotifyAfterCommit());
     }
 
     private static async Task<TimelineState> ReadAsync(Guid workspaceId, PlatformDb db, TimeProvider clock, CancellationToken ct)

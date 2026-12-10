@@ -211,7 +211,7 @@ internal sealed class SessionAuthenticationHandler(
     IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, System.Text.Encodings.Web.UrlEncoder encoder,
     PlatformDb db, TimeProvider clock) : AuthenticationHandler<AuthenticationSchemeOptions>(options, logger, encoder)
 {
-    internal const string SessionClaim = "munus:session";
+    internal const string SessionClaim = Session.ClaimType;
 
     protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
     {

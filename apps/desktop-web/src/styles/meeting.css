@@ -110,6 +110,19 @@
 .meeting-messages button:hover { background: var(--munus-bg-hover); }
 .meeting-messages svg, .meeting-timeline svg { color: var(--munus-text-secondary); flex-shrink: 0; }
 .meeting-messages strong { font-weight: 550; overflow-wrap: anywhere; }
+.meeting-unread-count { margin-inline-start: auto; color: var(--munus-accent); font-size: 12px; font-variant-numeric: tabular-nums; }
+.meeting-messages .meeting-unread-icon { color: var(--munus-accent); }
+.munus-conference-icon { position: relative; display: inline-flex; }
+.meeting-unread-dot { position: absolute; inset: -2px -3px auto auto; width: 6px; height: 6px; background: var(--munus-accent); border-radius: 50%; }
+.meeting-inbox-notice {
+  position: fixed; inset: auto 16px 18px auto; z-index: 50; display: flex; align-items: center; gap: 10px;
+  max-width: calc(100vw - 32px); padding: 8px 10px 8px 14px; border: 1px solid var(--munus-border-strong);
+  border-radius: 8px; background: var(--munus-bg-layer); color: var(--munus-text-primary); font: 14px/1.5 var(--munus-font);
+  box-shadow: 0 4px 16px rgba(0,0,0,.12);
+}
+.meeting-inbox-notice span, .meeting-inbox-notice button { display: inline-flex; align-items: center; gap: 8px; }
+.meeting-inbox-notice button { border: 0; border-radius: 4px; padding: 4px 6px; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+.meeting-inbox-notice button:hover { background: var(--munus-bg-hover); }
 .meeting-messages button > svg:last-child, .meeting-timeline li > span { margin-inline-start: auto; }
 .meeting-empty { min-height: 90px; display: flex; align-items: center; justify-content: center; gap: 10px; border-block: 1px solid var(--munus-border); color: var(--munus-text-secondary); }
 .meeting-tools { flex-wrap: wrap; margin-block: 0 16px; }

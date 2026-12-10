@@ -27,6 +27,7 @@ public static class WorkspaceAuthorization
         services.AddScoped<WorkspaceAccess>();
         services.AddHttpContextAccessor();
         services.AddScoped<ConferenceAudit>();
+        services.AddSingleton<WorkspaceChanges>();
         services.AddScoped<IAuthorizationHandler, WorkspaceAuthorizationHandler>();
         services.AddAuthorizationBuilder().AddPolicy(Policy, policy =>
             policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRequirement()));
@@ -74,6 +75,8 @@ public static class WorkspaceAuthorization
         if (result is not IStatusCodeHttpResult { StatusCode: >= 400 })
         {
             await transaction.CommitAsync(ct);
+            if (http.GetEndpoint()?.Metadata.GetMetadata<WorkspaceChanges.NotifyAfterCommit>() != null)
+                http.RequestServices.GetRequiredService<WorkspaceChanges>().Wake(Guid.Parse(http.Request.RouteValues["workspaceId"]!.ToString()!));
         }
         return result;
     }
