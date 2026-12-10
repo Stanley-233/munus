@@ -21,6 +21,8 @@ public static class WorkspaceAuthorization
             ManageInvitations, "Manage invitations", "Create, list and revoke workspace invitations."));
         services.AddSingleton<PermissionCatalog>();
         services.AddScoped<WorkspaceAccess>();
+        services.AddHttpContextAccessor();
+        services.AddScoped<ConferenceAudit>();
         services.AddScoped<IAuthorizationHandler, WorkspaceAuthorizationHandler>();
         services.AddAuthorizationBuilder().AddPolicy(Policy, policy =>
             policy.RequireAuthenticatedUser().AddRequirements(new WorkspaceRequirement()));

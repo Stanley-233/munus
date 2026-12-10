@@ -147,6 +147,119 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("AspNetUsers", (string)null);
                 });
 
+            modelBuilder.Entity("Munus.Persistence.AuditEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DetailsJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("OccurredAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RelatedId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("TargetId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId", "TargetType", "TargetId", "Id");
+
+                    b.ToTable("AuditEvents");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.ConferenceMessage", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("IsBroadcast")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RevokedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RoundId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SenderId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId", "RoundId");
+
+                    b.HasIndex("ConferenceId", "SenderId");
+
+                    b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.ConferenceRound", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("StartedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("Rounds");
+                });
+
             modelBuilder.Entity("Munus.Persistence.GroupMember", b =>
                 {
                     b.Property<Guid>("WorkspaceId")
@@ -179,6 +292,128 @@ namespace Munus.Persistence.Migrations
                     b.HasKey("WorkspaceId", "GroupId", "Key");
 
                     b.ToTable("GroupPermissions");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.Instruction", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("RoundId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("SubmitterId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId", "RoundId");
+
+                    b.HasIndex("ConferenceId", "SubmitterId");
+
+                    b.HasIndex("ConferenceId", "Status", "CreatedAt");
+
+                    b.ToTable("Instructions");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstructionReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("CreatedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Feedback")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("FromStatus")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("InstructionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("InternalNote")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsInternalOnly")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid>("ReviewerId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("RevisionNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ToStatus")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConferenceId", "ReviewerId");
+
+                    b.HasIndex("ConferenceId", "InstructionId", "RevisionNumber");
+
+                    b.HasIndex("ConferenceId", "InstructionId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("InstructionReviews");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstructionRevision", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("InstructionId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("SubmittedAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Type")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("ConferenceId", "InstructionId", "Number");
+
+                    b.ToTable("InstructionRevisions");
                 });
 
             modelBuilder.Entity("Munus.Persistence.Invitation", b =>
@@ -232,6 +467,27 @@ namespace Munus.Persistence.Migrations
                     b.HasKey("InvitationId", "GroupId");
 
                     b.ToTable("InvitationGroups");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.MessageRecipient", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("ReadableAt")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "MessageId", "UserId");
+
+                    b.HasIndex("ConferenceId", "UserId");
+
+                    b.ToTable("MessageRecipients");
                 });
 
             modelBuilder.Entity("Munus.Persistence.Session", b =>
@@ -309,6 +565,12 @@ namespace Munus.Persistence.Migrations
                     b.Property<bool>("IsPermissionAdministrator")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("Representation")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RoleName")
+                        .HasColumnType("TEXT");
+
                     b.HasKey("WorkspaceId", "UserId");
 
                     b.HasIndex("UserId");
@@ -343,6 +605,50 @@ namespace Munus.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Munus.Persistence.AuditEvent", b =>
+                {
+                    b.HasOne("Munus.Persistence.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.ConferenceMessage", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.ConferenceRound", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "RoundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Munus.Persistence.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "SenderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.ConferenceRound", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Munus.Persistence.GroupMember", b =>
                 {
                     b.HasOne("Munus.Persistence.WorkspaceGroup", null)
@@ -363,6 +669,50 @@ namespace Munus.Persistence.Migrations
                     b.HasOne("Munus.Persistence.WorkspaceGroup", null)
                         .WithMany()
                         .HasForeignKey("WorkspaceId", "GroupId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.Instruction", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.ConferenceRound", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "RoundId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Munus.Persistence.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "SubmitterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstructionReview", b =>
+                {
+                    b.HasOne("Munus.Persistence.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "ReviewerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.InstructionRevision", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "InstructionId", "RevisionNumber")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstructionRevision", b =>
+                {
+                    b.HasOne("Munus.Persistence.Instruction", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "InstructionId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
@@ -388,6 +738,21 @@ namespace Munus.Persistence.Migrations
                         .WithMany("Groups")
                         .HasForeignKey("InvitationId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.MessageRecipient", b =>
+                {
+                    b.HasOne("Munus.Persistence.ConferenceMessage", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Munus.Persistence.WorkspaceMember", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId", "UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

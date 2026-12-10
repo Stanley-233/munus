@@ -4,7 +4,7 @@
 
 模型通过 DSH 的模型设置配置。使用远程模型时，推理需要访问对应服务。需要断网使用 Agent 时，请选择已经在本机运行的兼容模型服务。
 
-新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，点击侧栏的会议名称可展开会议面板，切换工作区或按权限管理成员和邀请。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。退出登录后，会议入口和引用候选会隐藏。代表指令的待批列表与批改属于后续功能。
+新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，点击侧栏的会议名称可展开会议面板，切换工作区或按权限管理成员和邀请。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。退出登录后，会议入口和引用候选会隐藏。联机指令的提交和批改目前通过下方的会议 API 使用。
 
 ## 本地开发
 
@@ -80,6 +80,32 @@ dotnet run --project server/Munus.Server
 邀请默认有效 24 小时，创建响应会返回一次性 `token`。只有工作区所有者和权限管理员能预选用户组。拥有 `workspace.invitations.manage` 的其他成员可以创建普通邀请。服务端在核销时重新检查邀请人授权和预选组，重复使用、过期或无法核销的邀请返回 `410`，已在该工作区的用户接受有效邀请返回 `409`。
 
 业务模块可在启动时向 DI 注册 `PermissionDefinition` 和 `PermissionBundle`。工作区路由组统一校验成员资格，业务端点可通过 `RequireWorkspacePermission(key)` 声明所需权限。管理端采用权限组合时，将选中的权限键作为 `permissionKeys` 提交。已有用户组的授权以保存的权限键为准。
+
+### 会议、指令和消息
+
+一场会议对应一个工作区。代表的席位就是其会议成员记录，权限管理员可通过 `PUT /members/{userId}/seat` 设置 `representation` 和 `roleName`。这两个显示字段独立于权限组。以下路径均相对于 `/api/v1/workspaces/{workspaceId}`。
+
+| 路径 | 用法 |
+| --- | --- |
+| `GET /rounds`、`POST /rounds` | 会期按序号排列，最后一条是当前会期。开始第一会期提交 `{}`，推进时提交 `previousRoundId`，可选填 `name`。 |
+| `POST /instructions` | 成员提交 `title`、`content`，可选填 `type`、`roundId`。首个正文修订号为 1。 |
+| `GET /instructions`、`GET /instructions/{id}` | 列表支持 `status`、`roundId` 筛选，刚提交和重提的指令均为 `submitted`。代表可查看自己的指令和正式反馈，拥有批改权限的成员可查看全会指令和内部备注。详情含按序排列的 `revisions` 和 `reviews`。 |
+| `POST /instructions/{id}/reviews` | 提交 `expectedVersion` 和批改内容。`decision` 可取 `inProgress`、`returned`、`approved`、`rejected`、`feedbacked`（已反馈）。退回、驳回或标为已反馈时须填写 `feedback`。`internalNote` 仅有批改权限的成员可见，也可以单独提交而保持原状态。 |
+| `POST /instructions/{id}/revisions` | 退回后，原提交人提交 `expectedVersion` 和完整的新正文（`title`、`content`、可选的 `type`）。沿用指令编号和原会期，正文修订号递增，状态回到待批。 |
+| `POST /messages` | 提交 `title`、`content`、可选的 `roundId`。全会公告指定 `audience: "conference"`，定向消息指定 `audience: "recipients"` 和 `recipients: [{userId, readableAt?}]`。省略某人的可见时间即刻投递。 |
+| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按当前账号和投递时间读取消息，发送人可查看投递名单并撤回自己发布的消息。撤回后从收件人的列表和详情一起移除。 |
+| `GET /audit` | 查询本会审计，支持 `actorId`、`targetType`、`targetId`，按 ID 倒序返回。使用 `beforeId` 向前翻页，`limit` 取 1–200。 |
+
+申请批改时，`expectedVersion` 取自指令详情的 `version`。每次批改、内部备注或重提都会更新它。旧版本写入返回 HTTP 409，应重新读取详情。批改里的 `revisionNumber` 始终指向当时审阅的正文。指令和消息省略 `roundId` 时都归整场会议，会期推进保留原归属。会议业务时间字段使用 UTC Unix 毫秒。
+
+把需要履行主席职责的成员加入拥有 `conference.chair` 推荐权限组合的组，即可推进会期、批改指令和发布消息。审计查看权限 `conference.audit.read` 可另行分配。业务变更与审计事件同事务落库。审计保存认证账号、动作、目标及关联记录 ID。可通过 `X-Munus-Client` 声明调用来源为 `ui` 或 `agent`，默认值为 `api`，该标签仅用于展示。
+
+运行以下命令可用临时 SQLite 数据库验证两个会期内的提交、退回、重提、并发批改、密信权限和审计回滚。
+
+```powershell
+dotnet build server/Munus.Server
+node --test tests/conference-workflow.test.mjs
+```
 
 ## 发布 Windows 桌面端
 

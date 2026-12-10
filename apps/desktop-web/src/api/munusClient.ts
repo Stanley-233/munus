@@ -329,6 +329,7 @@ export class MunusClient {
   ): Promise<Response> {
     const headers: Record<string, string> = {
       Accept: 'application/json, application/problem+json',
+      'X-Munus-Client': 'ui',
     }
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json'

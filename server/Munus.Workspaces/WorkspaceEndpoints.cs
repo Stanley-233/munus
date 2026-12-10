@@ -23,6 +23,7 @@ public static class WorkspaceEndpoints
     {
         workspace.MapGet("", GetWorkspaceAsync).WithTags("Workspaces");
         workspace.MapGet("/members", ListMembersAsync).RequirePermissionAdministrator().WithTags("Workspaces");
+        workspace.MapPut("/members/{userId:guid}/seat", SetSeatAsync).RequirePermissionAdministrator().WithTags("Workspaces");
     }
 
     private static async Task<Ok<WorkspaceResponse[]>> ListWorkspacesAsync(
@@ -39,7 +40,7 @@ public static class WorkspaceEndpoints
     }
 
     private static async Task<IResult> CreateWorkspaceAsync(
-        CreateWorkspaceRequest request, ClaimsPrincipal user, PlatformDb db, CancellationToken ct)
+        CreateWorkspaceRequest request, ClaimsPrincipal user, PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
         var name = request.Name?.Trim();
         if (name is null || name.Length is < 1 or > 100)
@@ -50,6 +51,7 @@ public static class WorkspaceEndpoints
         var workspace = new Workspace(Guid.NewGuid(), name, user.UserId());
         db.Workspaces.Add(workspace);
         db.Members.Add(new WorkspaceMember(workspace.Id, workspace.OwnerId));
+        audit.Record(workspace.Id, "conference.created", "conference", workspace.Id);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/workspaces/{workspace.Id}",
             new WorkspaceResponse(workspace.Id, workspace.Name, workspace.OwnerId, true, false));
@@ -76,12 +78,34 @@ public static class WorkspaceEndpoints
                              where member.WorkspaceId == workspaceId
                              orderby user.UserName
                              select new WorkspaceMemberResponse(user.Id, user.UserName!,
-                                 workspace.OwnerId == user.Id, member.IsPermissionAdministrator)).ToArrayAsync(ct);
+                                 workspace.OwnerId == user.Id, member.IsPermissionAdministrator, member.Representation,
+                                 member.RoleName)).ToArrayAsync(ct);
         return TypedResults.Ok(members);
+    }
+
+    private static async Task<IResult> SetSeatAsync(Guid workspaceId, Guid userId, SeatRequest request,
+        PlatformDb db, ConferenceAudit audit, CancellationToken ct)
+    {
+        if (request.Representation?.Length > 150 || request.RoleName?.Length > 150)
+            return TypedResults.BadRequest("Seat labels must be at most 150 characters.");
+        var member = await db.Members.FindAsync([workspaceId, userId], ct);
+        if (member == null) return TypedResults.NotFound();
+        var representation = string.IsNullOrWhiteSpace(request.Representation) ? null : request.Representation.Trim();
+        var role = string.IsNullOrWhiteSpace(request.RoleName) ? null : request.RoleName.Trim();
+        if (member.Representation != representation || member.RoleName != role)
+        {
+            member.Representation = representation;
+            member.RoleName = role;
+            audit.Record(workspaceId, "member.seat-changed", "member", userId, details: new { representation, role });
+            await db.SaveChangesAsync(ct);
+        }
+        return TypedResults.NoContent();
     }
 }
 
 public sealed record CreateWorkspaceRequest(string? Name);
 public sealed record WorkspaceResponse(
     Guid Id, string Name, Guid OwnerId, bool IsOwner, bool IsPermissionAdministrator);
-public sealed record WorkspaceMemberResponse(Guid UserId, string Username, bool IsOwner, bool IsPermissionAdministrator);
+public sealed record WorkspaceMemberResponse(Guid UserId, string Username, bool IsOwner, bool IsPermissionAdministrator,
+    string? Representation, string? RoleName);
+public sealed record SeatRequest(string? Representation, string? RoleName);

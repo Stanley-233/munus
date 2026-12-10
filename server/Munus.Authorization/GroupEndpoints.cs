@@ -41,7 +41,7 @@ public static class GroupEndpoints
     }
 
     private static async Task<IResult> SetAdministratorAsync(Guid workspaceId, Guid userId,
-        SetPermissionAdministratorRequest request, HttpContext http, PlatformDb db, CancellationToken ct)
+        SetPermissionAdministratorRequest request, HttpContext http, PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
         if (request.Enabled is not { } enabled || userId == http.ActorId())
         {
@@ -53,8 +53,12 @@ public static class GroupEndpoints
         {
             return TypedResults.NotFound();
         }
-        member.IsPermissionAdministrator = enabled;
-        await db.SaveChangesAsync(ct);
+        if (member.IsPermissionAdministrator != enabled)
+        {
+            member.IsPermissionAdministrator = enabled;
+            audit.Record(workspaceId, "member.administrator-changed", "member", userId, details: new { enabled });
+            await db.SaveChangesAsync(ct);
+        }
         return TypedResults.NoContent();
     }
 
@@ -73,13 +77,15 @@ public static class GroupEndpoints
     }
 
     private static Task<IResult> CreateGroupAsync(Guid workspaceId, SaveGroupRequest request, PlatformDb db,
-        PermissionCatalog catalog, CancellationToken ct) => SaveGroupAsync(workspaceId, null, request, db, catalog, ct);
+        PermissionCatalog catalog, ConferenceAudit audit, CancellationToken ct) =>
+        SaveGroupAsync(workspaceId, null, request, db, catalog, audit, ct);
 
     private static Task<IResult> UpdateGroupAsync(Guid workspaceId, Guid groupId, SaveGroupRequest request, PlatformDb db,
-        PermissionCatalog catalog, CancellationToken ct) => SaveGroupAsync(workspaceId, groupId, request, db, catalog, ct);
+        PermissionCatalog catalog, ConferenceAudit audit, CancellationToken ct) =>
+        SaveGroupAsync(workspaceId, groupId, request, db, catalog, audit, ct);
 
     private static async Task<IResult> SaveGroupAsync(Guid workspaceId, Guid? groupId, SaveGroupRequest request,
-        PlatformDb db, PermissionCatalog catalog, CancellationToken ct)
+        PlatformDb db, PermissionCatalog catalog, ConferenceAudit audit, CancellationToken ct)
     {
         var name = request.Name?.Trim();
         if (name is null || name.Length is < 1 or > 100)
@@ -115,6 +121,7 @@ public static class GroupEndpoints
             group = new WorkspaceGroup(workspaceId, Guid.NewGuid()) { Name = name, NormalizedName = normalizedName };
             db.Groups.Add(group);
         }
+        var oldName = group.Name;
         group.Name = name;
         group.NormalizedName = normalizedName;
         var requestedKeys = request.PermissionKeys.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
@@ -122,6 +129,11 @@ public static class GroupEndpoints
         db.GroupPermissions.RemoveRange(currentGrants.Where(grant => !requestedKeySet.Contains(grant.Key)));
         db.GroupPermissions.AddRange(requestedKeys.Where(key => !currentKeys.Contains(key))
             .Select(key => new GroupPermission(workspaceId, group.Id, key)));
+        if (!groupId.HasValue || oldName != name || !currentKeys.SetEquals(requestedKeys))
+        {
+            audit.Record(workspaceId, groupId.HasValue ? "group.updated" : "group.created", "group", group.Id,
+                details: new { name, added = requestedKeys.Except(currentKeys), removed = currentKeys.Except(requestedKeys) });
+        }
         await db.SaveChangesAsync(ct);
 
         var users = await db.GroupMembers.Where(row => row.WorkspaceId == workspaceId && row.GroupId == group.Id)
@@ -133,14 +145,18 @@ public static class GroupEndpoints
     }
 
     private static async Task<NoContent> DeleteGroupAsync(
-        Guid workspaceId, Guid groupId, PlatformDb db, CancellationToken ct)
+        Guid workspaceId, Guid groupId, PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
-        await db.Groups.Where(group => group.WorkspaceId == workspaceId && group.Id == groupId).ExecuteDeleteAsync(ct);
+        if (await db.Groups.Where(group => group.WorkspaceId == workspaceId && group.Id == groupId).ExecuteDeleteAsync(ct) > 0)
+        {
+            audit.Record(workspaceId, "group.deleted", "group", groupId);
+            await db.SaveChangesAsync(ct);
+        }
         return TypedResults.NoContent();
     }
 
     private static async Task<IResult> AddGroupMemberAsync(Guid workspaceId, Guid groupId, Guid userId,
-        PlatformDb db, CancellationToken ct)
+        PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
         if (!await db.Groups.AnyAsync(row => row.WorkspaceId == workspaceId && row.Id == groupId, ct) ||
             !await db.Members.AnyAsync(row => row.WorkspaceId == workspaceId && row.UserId == userId, ct))
@@ -151,16 +167,21 @@ public static class GroupEndpoints
             row.WorkspaceId == workspaceId && row.GroupId == groupId && row.UserId == userId, ct))
         {
             db.GroupMembers.Add(new GroupMember(workspaceId, groupId, userId));
+            audit.Record(workspaceId, "member.group-added", "member", userId, groupId);
             await db.SaveChangesAsync(ct);
         }
         return TypedResults.NoContent();
     }
 
     private static async Task<NoContent> RemoveGroupMemberAsync(
-        Guid workspaceId, Guid groupId, Guid userId, PlatformDb db, CancellationToken ct)
+        Guid workspaceId, Guid groupId, Guid userId, PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
-        await db.GroupMembers.Where(row => row.WorkspaceId == workspaceId && row.GroupId == groupId && row.UserId == userId)
-            .ExecuteDeleteAsync(ct);
+        if (await db.GroupMembers.Where(row => row.WorkspaceId == workspaceId && row.GroupId == groupId && row.UserId == userId)
+            .ExecuteDeleteAsync(ct) > 0)
+        {
+            audit.Record(workspaceId, "member.group-removed", "member", userId, groupId);
+            await db.SaveChangesAsync(ct);
+        }
         return TypedResults.NoContent();
     }
 }

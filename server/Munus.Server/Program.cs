@@ -11,6 +11,7 @@ builder.Services.AddOpenApi(SessionOpenApi.DescribeSessionAuthentication);
 builder.Services.AddProblemDetails();
 builder.Services.AddMunusIdentity();
 builder.Services.AddWorkspaceAuthorization();
+builder.Services.AddConferencePermissions();
 
 var dataDirectory = builder.Configuration["Munus:DataDirectory"] ??
     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "Server");
@@ -57,6 +58,7 @@ var workspace = workspaces.MapGroup("/{workspaceId:guid}").RequireWorkspaceMembe
 workspace.MapWorkspaceMemberEndpoints();
 workspace.MapInvitationManagementEndpoints();
 workspace.MapGroupEndpoints();
+workspace.MapConferenceEndpoints();
 
 app.Run();
 

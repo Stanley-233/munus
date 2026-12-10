@@ -48,7 +48,7 @@ public static class InvitationEndpoints
 
     private static async Task<IResult> CreateInvitationAsync(
         Guid workspaceId, CreateInvitationRequest request, HttpContext http, PlatformDb db,
-        WorkspaceAccess access, TimeProvider clock, CancellationToken ct)
+        WorkspaceAccess access, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         var expiresInHours = request.ExpiresInHours ?? 24;
         if (expiresInHours is < 1 or > 168 || request.GroupIds is { Length: > 100 })
@@ -78,6 +78,7 @@ public static class InvitationEndpoints
             now.AddHours(expiresInHours).ToUnixTimeSeconds());
         invitation.Groups.AddRange(groupIds.Select(groupId => new InvitationGroup(invitation.Id, groupId)));
         db.Invitations.Add(invitation);
+        audit.Record(workspaceId, "invitation.created", "invitation", invitation.Id, details: new { groupIds });
         await db.SaveChangesAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Json(new CreatedInvitationResponse(token, ToResponse(invitation, now.ToUnixTimeSeconds())),
@@ -85,7 +86,7 @@ public static class InvitationEndpoints
     }
 
     private static async Task<IResult> RevokeInvitationAsync(
-        Guid workspaceId, Guid invitationId, PlatformDb db, TimeProvider clock, CancellationToken ct)
+        Guid workspaceId, Guid invitationId, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         var invitation = await db.Invitations.FindAsync([invitationId], ct);
         if (invitation is null || invitation.WorkspaceId != workspaceId)
@@ -95,13 +96,14 @@ public static class InvitationEndpoints
         if (invitation.RedeemedAt is null && invitation.RevokedAt is null)
         {
             invitation.RevokedAt = clock.GetUtcNow().ToUnixTimeSeconds();
+            audit.Record(workspaceId, "invitation.revoked", "invitation", invitation.Id);
             await db.SaveChangesAsync(ct);
         }
         return TypedResults.NoContent();
     }
 
     private static async Task<IResult> AcceptInvitationAsync(AcceptInvitationRequest request, HttpContext http,
-        PlatformDb db, WorkspaceAccess access, TimeProvider clock, CancellationToken ct)
+        PlatformDb db, WorkspaceAccess access, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var now = clock.GetUtcNow().ToUnixTimeSeconds();
@@ -116,13 +118,13 @@ public static class InvitationEndpoints
             return TypedResults.Problem(statusCode: 409, title: "Already a member",
                 extensions: new Dictionary<string, object?> { ["code"] = "already_a_member" });
         }
-        var workspace = await RedeemAsync(invitation, userId, db, now, ct);
+        var workspace = await RedeemAsync(invitation, userId, db, audit, now, ct);
         await transaction.CommitAsync(ct);
         return TypedResults.Ok(workspace);
     }
 
     private static async Task<IResult> RegisterWithInvitationAsync(RegisterInvitationRequest request, HttpContext http,
-        PlatformDb db, WorkspaceAccess access, UserManager<Account> accounts, TimeProvider clock, CancellationToken ct)
+        PlatformDb db, WorkspaceAccess access, UserManager<Account> accounts, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var now = clock.GetUtcNow().ToUnixTimeSeconds();
@@ -138,7 +140,7 @@ public static class InvitationEndpoints
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
                 { ["account"] = result.Errors.Select(error => error.Description).ToArray() });
         }
-        var workspace = await RedeemAsync(invitation, result.Account.Id, db, now, ct);
+        var workspace = await RedeemAsync(invitation, result.Account.Id, db, audit, now, ct);
         var session = await IdentityModule.IssueSessionAsync(db, result.Account, clock, ct);
         await transaction.CommitAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
@@ -171,13 +173,15 @@ public static class InvitationEndpoints
     }
 
     private static async Task<JoinedWorkspaceResponse> RedeemAsync(
-        Invitation invitation, Guid userId, PlatformDb db, long now, CancellationToken ct)
+        Invitation invitation, Guid userId, PlatformDb db, ConferenceAudit audit, long now, CancellationToken ct)
     {
         var workspace = await db.Workspaces.SingleAsync(row => row.Id == invitation.WorkspaceId, ct);
         db.Members.Add(new WorkspaceMember(workspace.Id, userId));
         db.GroupMembers.AddRange(invitation.Groups.Select(group => new GroupMember(workspace.Id, group.GroupId, userId)));
         invitation.RedeemedAt = now;
         invitation.RedeemedBy = userId;
+        audit.Record(workspace.Id, "member.joined", "member", userId, invitation.Id,
+            new { groupIds = invitation.Groups.Select(g => g.GroupId) }, joiningAccountId: userId);
         await db.SaveChangesAsync(ct);
         return new JoinedWorkspaceResponse(workspace.Id, workspace.Name);
     }

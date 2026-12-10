@@ -15,10 +15,18 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
     public DbSet<WorkspaceGroup> Groups => Set<WorkspaceGroup>();
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<GroupPermission> GroupPermissions => Set<GroupPermission>();
+    public DbSet<ConferenceRound> Rounds => Set<ConferenceRound>();
+    public DbSet<Instruction> Instructions => Set<Instruction>();
+    public DbSet<InstructionRevision> InstructionRevisions => Set<InstructionRevision>();
+    public DbSet<InstructionReview> InstructionReviews => Set<InstructionReview>();
+    public DbSet<ConferenceMessage> Messages => Set<ConferenceMessage>();
+    public DbSet<MessageRecipient> MessageRecipients => Set<MessageRecipient>();
+    public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
+        ConferenceSchema.Configure(builder);
         builder.Entity<Session>(entity =>
         {
             entity.HasKey(session => session.TokenHash);
@@ -79,6 +87,8 @@ public sealed record Workspace(Guid Id, string Name, Guid OwnerId);
 public sealed record WorkspaceMember(Guid WorkspaceId, Guid UserId)
 {
     public bool IsPermissionAdministrator { get; set; }
+    public string? Representation { get; set; }
+    public string? RoleName { get; set; }
 }
 
 public sealed record WorkspaceGroup(Guid WorkspaceId, Guid Id)
