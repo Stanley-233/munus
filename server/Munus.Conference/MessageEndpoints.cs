@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Persistence;
+using Munus.Time;
 
 namespace Munus.Conference;
 
@@ -61,7 +62,7 @@ internal static class MessageEndpoints
         }
         var result = from m in messages join u in db.Users on m.SenderId equals u.Id
             orderby m.CreatedAt descending, m.Id
-            select new { m.Id, m.RoundId, m.Title, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.IsBroadcast,
+            select new { m.Id, m.RoundId, m.Title, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.SimulationAtMs, m.IsBroadcast,
                 tags = (from link in db.Set<MessageTagLink>() join tag in db.Set<MessageTag>()
                     on new { link.ConferenceId, Id = link.TagId } equals new { tag.ConferenceId, tag.Id }
                     where link.ConferenceId == m.ConferenceId && link.MessageId == m.Id orderby tag.Name
@@ -76,7 +77,7 @@ internal static class MessageEndpoints
         var visible = VisibleMessages(workspaceId, actor, clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
         var message = await (from m in visible join u in db.Users on m.SenderId equals u.Id
             where m.Id == id
-            select new { m.Id, m.RoundId, m.Title, m.Content, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.IsBroadcast })
+            select new { m.Id, m.RoundId, m.Title, m.Content, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.SimulationAtMs, m.IsBroadcast })
             .SingleOrDefaultAsync(ct);
         if (message == null) return TypedResults.NotFound();
         var recipients = actor == message.SenderId
@@ -88,7 +89,7 @@ internal static class MessageEndpoints
             where link.ConferenceId == workspaceId && link.MessageId == id orderby tag.Name
             select new { tag.Id, tag.Name, tag.Archived }).ToArrayAsync(ct);
         return TypedResults.Ok(new { tags, message.Id, message.RoundId, message.Title, message.Content,
-            message.SenderId, message.SenderName, message.CreatedAt, message.IsBroadcast, recipients });
+            message.SenderId, message.SenderName, message.CreatedAt, message.SimulationAtMs, message.IsBroadcast, recipients });
     }
 
     private static async Task<IResult> PublishAsync(Guid workspaceId, PublishMessageRequest request, HttpContext http,
@@ -116,7 +117,7 @@ internal static class MessageEndpoints
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var message = new ConferenceMessage { ConferenceId = workspaceId, RoundId = request.RoundId,
             CreatedAt = now, IsBroadcast = request.Audience == "conference", Title = request.Title.Trim(),
-            Content = request.Content, SenderId = http.ActorId() };
+            Content = request.Content, SenderId = http.ActorId(), SimulationAtMs = await ConferenceClock.CaptureAsync(db, workspaceId, now, ct) };
         db.Messages.Add(message);
         db.AddRange(tagIds.Select(id => new MessageTagLink(workspaceId, message.Id, id)));
         db.MessageRecipients.AddRange(recipients.Select(r =>

@@ -36,6 +36,7 @@ public static class InstructionStatus
 public sealed record InstructionRevision(Guid ConferenceId, Guid InstructionId, int Number,
     string Title, string Content, string? Type, long SubmittedAt)
 {
+    public long? SimulationAtMs { get; init; }
     public Guid? TemplateId { get; init; }
     public int? TemplateVersion { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -47,10 +48,14 @@ public sealed record InstructionRevision(Guid ConferenceId, Guid InstructionId, 
 
 public sealed record InstructionReview(Guid Id, Guid ConferenceId, Guid InstructionId, int RevisionNumber,
     int Version, Guid ReviewerId, string FromStatus, string ToStatus, string? Feedback, string? InternalNote,
-    bool IsInternalOnly, long CreatedAt);
+    bool IsInternalOnly, long CreatedAt)
+{
+    public long? SimulationAtMs { get; init; }
+}
 
 public sealed class ConferenceMessage : ConferenceEntry
 {
+    public long? SimulationAtMs { get; init; }
     public required Guid SenderId { get; init; }
     public required string Title { get; init; }
     public required string Content { get; init; }

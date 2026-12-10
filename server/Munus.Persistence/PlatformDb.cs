@@ -16,6 +16,7 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
     public DbSet<GroupMember> GroupMembers => Set<GroupMember>();
     public DbSet<GroupPermission> GroupPermissions => Set<GroupPermission>();
     public DbSet<ConferenceRound> Rounds => Set<ConferenceRound>();
+    public DbSet<TimeAnchor> TimeAnchors => Set<TimeAnchor>();
     public DbSet<Instruction> Instructions => Set<Instruction>();
     public DbSet<InstructionRevision> InstructionRevisions => Set<InstructionRevision>();
     public DbSet<InstructionReview> InstructionReviews => Set<InstructionReview>();
@@ -44,6 +45,11 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
         base.OnModelCreating(builder);
         ConferenceSchema.Configure(builder);
         ConferenceDesignSchema.Configure(builder);
+        builder.Entity<TimeAnchor>(entity =>
+        {
+            entity.HasKey(a => new { a.ConferenceId, a.Version });
+            entity.HasOne<Workspace>().WithMany().HasForeignKey(a => a.ConferenceId);
+        });
         builder.Entity<Session>(entity =>
         {
             entity.HasKey(session => session.TokenHash);

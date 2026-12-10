@@ -16,13 +16,13 @@ export interface PublishedTemplate { id: string; version: number; isDefault: boo
 export type FieldValues = Record<string, string | string[]>
 export interface InstructionInput { title?: string; content?: string; type?: string | null; templateId?: string; templateVersion?: number; fieldValues?: FieldValues }
 export interface MessageTag { id: string; name: string; archived: boolean }
-export interface Revision { templateId: string | null; templateVersion: number | null; fieldValues: FieldValues | null; number: number; title: string; content: string; type: string | null; submittedAt: number }
+export interface Revision { templateId: string | null; templateVersion: number | null; fieldValues: FieldValues | null; number: number; title: string; content: string; type: string | null; submittedAt: number; simulationAtMs: number | null }
 export interface InstructionDetail {
   id: string; roundName: string | null; roundId: string | null; version: number; status: InstructionStatus; submitterId: string; revisionNumber: number
   revisions: Revision[]
-  reviews: { id: string; revisionNumber: number; toStatus: InstructionStatus; feedback: string | null; internalNote?: string; createdAt: number }[]
+  reviews: { id: string; revisionNumber: number; toStatus: InstructionStatus; feedback: string | null; internalNote?: string; createdAt: number; simulationAtMs: number | null }[]
 }
-export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; isBroadcast: boolean }
+export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; simulationAtMs: number | null; isBroadcast: boolean }
 export interface MessageDetail extends MessageRow { content: string; recipients: { userId: string; readableAt: number }[] | null }
 export interface MessageUser { userId: string; name: string }
 export interface AuditRow { id: number; action: string; source: string; actorId: string; actorName?: string | null; occurredAt: number }

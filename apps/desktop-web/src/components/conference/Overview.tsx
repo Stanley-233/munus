@@ -58,6 +58,7 @@ export function Rounds({ api, rounds, refresh, canAdvance }: { api: ConferenceAp
   </>
 }
 const actionLabels: Record<string, string> = {
+  'timeline.setTime': '设定模拟时间', 'timeline.setRate': '调整时间流速', 'timeline.pause': '暂停时间轴', 'timeline.resume': '恢复时间轴',
   'instruction-template.published': '发布指令模板', 'instruction-template.archived': '归档指令模板',
   'instruction-template.default': '设置默认指令模板', 'message-tag.created': '新建消息标签',
   'message-tag.renamed': '修改消息标签', 'message-tag.archived': '归档消息标签',

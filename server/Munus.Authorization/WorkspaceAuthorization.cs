@@ -15,6 +15,7 @@ public static class WorkspaceAuthorization
     public const string ManageInvitations = "workspace.invitations.manage";
     public const string ManageInstructionTemplates = "conference.instructions.templates.manage";
     public const string ManageInstructionIntake = "conference.instructions.intake.manage";
+    public const string ManageTimeline = "conference.timeline.manage";
     public const string ManageMessageTemplates = "conference.messages.templates.manage";
     private const string Policy = "workspace-access";
 
@@ -122,7 +123,8 @@ public sealed record WorkspaceAccessInfo(Guid WorkspaceId, Guid UserId, bool IsO
 public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
 {
     private static readonly string[] OwnerPermissions = [WorkspaceAuthorization.ManageInstructionTemplates,
-        WorkspaceAuthorization.ManageMessageTemplates, WorkspaceAuthorization.ManageInstructionIntake];
+        WorkspaceAuthorization.ManageMessageTemplates, WorkspaceAuthorization.ManageInstructionIntake,
+        WorkspaceAuthorization.ManageTimeline];
 
     public Task<WorkspaceAccessInfo?> FindAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
         (from member in db.Members

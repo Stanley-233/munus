@@ -150,6 +150,12 @@
 .meeting-error, .meeting-form [role=alert] { color: var(--munus-danger); }
 .meeting-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .meeting-section-line { margin-top: 20px; border-top: 1px solid var(--munus-border); padding-top: 15px; }
+.simulation-clock { margin: 24px 0; font-variant-numeric: tabular-nums; }
+.simulation-clock p { margin: 0; font-size: 18px; }
+.simulation-clock strong { display: block; margin-block: 3px 8px; font-size: clamp(34px, 5vw, 52px); font-weight: 550; line-height: 1.2; }
+.simulation-date-fields { display: grid; grid-template-columns: 1.2fr 1.3fr 1fr 1fr; gap: 10px; }
+.simulation-date-fields label { min-width: 0; }
+@media (max-width: 520px) { .simulation-date-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .meeting-record small { display: block; }
 .message-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .meeting-messages .message-tags { padding: 0 8px 10px 38px; }

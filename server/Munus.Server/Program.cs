@@ -4,6 +4,7 @@ using Munus.Authorization;
 using Munus.Conference;
 using Munus.Identity;
 using Munus.Persistence;
+using Munus.Time;
 using Munus.Workspaces;
 using Scalar.AspNetCore;
 
@@ -13,6 +14,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMunusIdentity();
 builder.Services.AddWorkspaceAuthorization();
 builder.Services.AddConferencePermissions();
+builder.Services.AddTimelinePermissions();
 
 var dataDirectory = builder.Configuration["Munus:DataDirectory"] ??
     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "Server");
@@ -61,6 +63,7 @@ workspace.MapWorkspaceMemberEndpoints();
 workspace.MapInvitationManagementEndpoints();
 workspace.MapGroupEndpoints();
 workspace.MapConferenceEndpoints();
+workspace.MapTimelineEndpoints();
 
 app.Run();
 

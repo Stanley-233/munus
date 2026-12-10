@@ -4,6 +4,7 @@ import { instructionStatus, type InstructionDetail, type InstructionRow, type In
 import { dateTime, formValues, useConferenceQuery, useSubmissionSwitch, useWrite, type ConferenceApi } from './data.ts'
 import { Empty, ReadState, Refresh } from './QueryState.tsx'
 import { InstructionForm } from './InstructionForm.tsx'
+import { simulationStamp } from '../../api/timeline.ts'
 import { MeetingDialog } from './MeetingDialog.tsx'
 
 export function Status({ value }: { value: InstructionStatus }) {
@@ -93,14 +94,16 @@ export function InstructionReader({ api, id, userId, review, onClose, onUpdated 
   })
   return <MeetingDialog title={latest?.title ?? '指令详情'} busy={write.busy} onClose={onClose}>
     {item && latest ? <>
-      <div className="meeting-detail-meta"><Status value={item.status} /><span>第 {latest.number} 版 · {dateTime(latest.submittedAt)}</span></div>
+      <div className="meeting-detail-meta"><Status value={item.status} /><span>第 {latest.number} 版 · {dateTime(latest.submittedAt)}</span>
+        {latest.simulationAtMs != null && <span>{simulationStamp(latest.simulationAtMs)}</span>}</div>
       {edit ? <InstructionForm api={api} prior={latest} priorRound={priorRound} busy={write.busy}
         submit={body => void save(() => api.revise(id, { ...body, expectedVersion: item.version }))} /> :
         <p className="meeting-prose">{latest.content}</p>}
       {!edit && item.status === 'returned' && item.submitterId === userId &&
         <button className="meeting-secondary" onClick={() => setEdit(true)}>修改并重提</button>}
       {item.revisions.length > 1 && <details><summary>历史版本（{item.revisions.length - 1}）</summary>
-        {item.revisions.slice(0, -1).map(r => <article key={r.number}><strong>第 {r.number} 版 · {r.title}</strong><p className="meeting-prose">{r.content}</p></article>)}</details>}
+        {item.revisions.slice(0, -1).map(r => <article key={r.number}><strong>第 {r.number} 版 · {r.title}</strong>
+          {r.simulationAtMs != null && <small className="meeting-muted">{simulationStamp(r.simulationAtMs)}</small>}<p className="meeting-prose">{r.content}</p></article>)}</details>}
       {item.reviews.length > 0 && <ReviewHistory item={item} />}
       {review && <form className="meeting-form meeting-section-line" onSubmit={e => {
         const field = formValues(e)
@@ -117,7 +120,7 @@ export function InstructionReader({ api, id, userId, review, onClose, onUpdated 
 }
 function ReviewHistory({ item }: { item: InstructionDetail }) {
   return <section className="meeting-section-line"><h3>批改记录</h3>{item.reviews.map(r => <article className="meeting-record" key={r.id}>
-    <strong>{instructionStatus[r.toStatus]} · 第 {r.revisionNumber} 版</strong><small>{dateTime(r.createdAt)}</small>
+    <strong>{instructionStatus[r.toStatus]} · 第 {r.revisionNumber} 版</strong><small>{[dateTime(r.createdAt), simulationStamp(r.simulationAtMs)].filter(Boolean).join(' · ')}</small>
     {r.feedback && <p className="meeting-prose">{r.feedback}</p>}{r.internalNote && <p className="meeting-prose">内部备注 · {r.internalNote}</p>}
   </article>)}</section>
 }

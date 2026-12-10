@@ -16,6 +16,7 @@ import type {
   WorkspaceResponse,
 } from './types.ts'
 import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, MessageUser, Round } from './conference.ts'
+import type { AnchorPage, TimelineChange, TimelineState } from './timeline.ts'
 
 export class MunusApiError extends Error {
   readonly status: number
@@ -380,6 +381,10 @@ export class MunusClient {
     const write = (path: string, method: string, body?: unknown) => this.requestJson(base + path, { method, authenticated: true, body })
     return {
       context: (signal: AbortSignal) => this.instructionContext(workspaceId, signal),
+      timeline: (signal: AbortSignal) => get<TimelineState>('/timeline', signal),
+      timelineAnchors: (before: number | undefined, signal: AbortSignal) =>
+        get<AnchorPage>('/timeline/anchors' + (before ? '?beforeVersion=' + before : ''), signal),
+      changeTimeline: (change: TimelineChange) => post('/timeline/anchors', change),
       submissionSwitch: (signal: AbortSignal) => get<{ paused: boolean }>('/instructions/submission-switch', signal),
       setSubmissionPaused: (paused: boolean) => write('/instructions/submission-switch', 'PUT', { paused }),
       templates: (signal: AbortSignal) => get<TemplateSummary[]>('/instruction-templates', signal),
@@ -427,6 +432,13 @@ export class MunusClient {
     }
     const send = (path: string, method = 'GET', body?: unknown) => this.requestJson(root + path, { ...options, method, body })
     switch (tool) {
+      case 'get_timeline': return send('/timeline')
+      case 'list_time_anchors': {
+        const query = new URLSearchParams()
+        for (const key of ['beforeVersion', 'limit']) if (args[key] != null) query.set(key, String(args[key]))
+        return send('/timeline/anchors?' + query)
+      }
+      case 'update_timeline': return send('/timeline/anchors', 'POST', args)
       case 'get_instruction_intake': return send('/instructions/submission-switch')
       case 'set_instruction_intake': return send('/instructions/submission-switch', 'PUT', { paused: args.paused })
       case 'list_instruction_templates': return { items: await send('/instruction-templates') }

@@ -221,6 +221,9 @@ namespace Munus.Persistence.Migrations
                     b.Property<Guid>("SenderId")
                         .HasColumnType("TEXT");
 
+                    b.Property<long?>("SimulationAtMs")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -367,6 +370,9 @@ namespace Munus.Persistence.Migrations
                     b.Property<int>("RevisionNumber")
                         .HasColumnType("INTEGER");
 
+                    b.Property<long?>("SimulationAtMs")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("ToStatus")
                         .IsRequired()
                         .HasColumnType("TEXT");
@@ -403,6 +409,9 @@ namespace Munus.Persistence.Migrations
 
                     b.Property<string>("FieldValuesJson")
                         .HasColumnType("TEXT");
+
+                    b.Property<long?>("SimulationAtMs")
+                        .HasColumnType("INTEGER");
 
                     b.Property<long>("SubmittedAt")
                         .HasColumnType("INTEGER");
@@ -622,6 +631,32 @@ namespace Munus.Persistence.Migrations
                     b.HasKey("ConferenceId", "TemplateId", "Version");
 
                     b.ToTable("TemplateVersion");
+                });
+
+            modelBuilder.Entity("Munus.Persistence.TimeAnchor", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<double>("Rate")
+                        .HasColumnType("REAL");
+
+                    b.Property<long>("RealAtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long>("SimulationAtMs")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "Version");
+
+                    b.ToTable("TimeAnchors");
                 });
 
             modelBuilder.Entity("Munus.Persistence.Workspace", b =>
@@ -931,6 +966,15 @@ namespace Munus.Persistence.Migrations
                     b.HasOne("Munus.Persistence.InstructionTemplate", null)
                         .WithMany()
                         .HasForeignKey("ConferenceId", "TemplateId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.TimeAnchor", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

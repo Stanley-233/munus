@@ -22,6 +22,7 @@ const templateDefinition = { type: 'object', required: true, additionalPropertie
   } } },
 } }
 const permissions = {
+  list_time_anchors: 'conference.timeline.manage', update_timeline: 'conference.timeline.manage',
   set_instruction_intake: 'conference.instructions.intake.manage',
   publish_instruction_template: 'conference.instructions.templates.manage',
   set_default_instruction_template: 'conference.instructions.templates.manage',
@@ -30,6 +31,16 @@ const permissions = {
   list_message_recipients: 'conference.messages.publish', publish_message: 'conference.messages.publish',
 }
 const definitions = {
+  get_timeline: { description: '读取本会当前模拟日期、流速和版本。anchor 为空表示尚未启用。', parameters: {} },
+  list_time_anchors: { description: '分页查看本会模拟时间的调整历史，由新到旧排列。', parameters: {
+    beforeVersion: { type: 'integer' }, limit: { type: 'integer', description: '每页 1–100 条。' } } },
+  update_timeline: { description: '设定或跳转模拟日期、变速、暂停或恢复。先读取本会时间轴取得版本。', parameters: {
+    expectedVersion, action: { type: 'string', required: true, enum: ['setTime', 'setRate', 'pause', 'resume'] },
+    time: { type: 'object', additionalProperties: false, description: 'setTime 必填。按全会统一历法填写，不换算本地时区。', properties: {
+      era: { type: 'string', required: true, enum: ['BCE', 'CE'] }, year: { type: 'integer', required: true, description: '纪元内的年份，从 1 开始。' },
+      month: { type: 'integer', required: true }, day: { type: 'integer', required: true },
+      hour: { type: 'integer' }, minute: { type: 'integer' }, second: { type: 'integer' } } },
+    rate: { type: 'number', description: 'setRate 必填，setTime 可选。0 表示暂停，1 为实时，60 为现实一分钟推进一小时。' } } },
   get_instruction_intake: { description: '查询本会是否已暂停指令提交。', parameters: {} },
   set_instruction_intake: { description: '暂停或恢复本会所有指令的首次提交和退回重提。', parameters: {
     paused: { type: 'boolean', required: true, description: 'true 暂停提交，false 恢复提交。' } } },

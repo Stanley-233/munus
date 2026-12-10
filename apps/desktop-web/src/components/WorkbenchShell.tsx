@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   ArrowRight, ChevronsUpDown, ClipboardCheck, ClipboardList, FileClock, Globe2,
   Files, Tags, LayoutDashboard, Mail, MessageSquare, PanelLeftClose, Plus,
-  Ticket, Timer, UsersRound, type LucideIcon,
+  Clock, Ticket, Timer, UsersRound, type LucideIcon,
 } from 'lucide-react'
 import type { MunusClient } from '../api/munusClient.ts'
 import type { AccountResponse, JoinedWorkspaceResponse, WorkspaceAccessResponse, WorkspaceResponse } from '../api/types.ts'
@@ -13,6 +13,7 @@ import { InstructionTemplates, MessageTemplates } from './conference/ConferenceD
 import { Instructions, SubmissionControl } from './conference/Instructions.tsx'
 import { Messages } from './conference/Messages.tsx'
 import { Overview, Rounds, Audit } from './conference/Overview.tsx'
+import { Timeline } from './conference/Timeline.tsx'
 import { useConferenceQuery } from './conference/data.ts'
 import { ReadState } from './conference/QueryState.tsx'
 import { getMeetingLayout, showMeetingContent, subscribeMeetingLayout } from '../dsh/conferenceBridge.ts'
@@ -36,10 +37,11 @@ interface WorkbenchShellProps {
   onRefreshAccess: () => Promise<void>
 }
 
-type Page = 'overview' | 'rounds' | 'mine' | 'review' | 'messages' | 'audit' | 'templates' | 'tags' | ManagementTab
+type Page = 'overview' | 'rounds' | 'timeline' | 'mine' | 'review' | 'messages' | 'audit' | 'templates' | 'tags' | ManagementTab
 const navigation: { page: Page; label: string; icon: LucideIcon; section: string }[] = [
   { page: 'overview', label: '会议概览', icon: LayoutDashboard, section: '会议' },
   { page: 'rounds', label: '会议进程', icon: Timer, section: '会议' },
+  { page: 'timeline', label: '时间轴', icon: Clock, section: '会议' },
   { page: 'mine', label: '我的指令', icon: ClipboardList, section: '信息流' },
   { page: 'messages', label: '会议消息', icon: Mail, section: '信息流' },
   { page: 'review', label: '指令批改', icon: ClipboardCheck, section: '信息流' },
@@ -62,7 +64,7 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   const canManageIntake = permitted('conference.instructions.intake.manage')
   const canPublish = permitted('conference.messages.publish')
   const visible: Record<Page, boolean> = {
-    overview: true, rounds: true, mine: true, messages: true, review: canReview || canManageIntake,
+    overview: true, rounds: true, timeline: true, mine: true, messages: true, review: canReview || canManageIntake,
     templates: permitted('conference.instructions.templates.manage'), tags: permitted('conference.messages.templates.manage'),
     members: manage, invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
@@ -120,7 +122,8 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
             <ConferenceManagement key={page} client={client} workspace={workspace} access={activeAccess}
               currentUser={user} activeTab={page} onAccessChanged={props.onRefreshAccess} /> :
           <ConferenceBusiness client={client} workspace={workspace} role={role} user={user} page={page} go={setSelected} canReview={canReview}
-            canManageIntake={canManageIntake} canPublish={canPublish} canAdvance={permitted('conference.rounds.manage')} />}
+            canManageIntake={canManageIntake} canPublish={canPublish} canAdvance={permitted('conference.rounds.manage')}
+            canManageTimeline={permitted('conference.timeline.manage')} />}
       </div></div>
     </section>, layout.content)}
     {modal === 'create' && <CreateWorkspaceModal client={client} onClose={() => setModal(null)} onCreated={async w => {
@@ -130,15 +133,16 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   </>
 }
 
-function ConferenceBusiness({ client, workspace, role, user, page, go, canReview, canManageIntake, canPublish, canAdvance }: {
+function ConferenceBusiness({ client, workspace, role, user, page, go, canReview, canManageIntake, canPublish, canAdvance, canManageTimeline }: {
   client: MunusClient; workspace: WorkspaceResponse; role: string; user: AccountResponse; page: Exclude<Page, ManagementTab>
-  go: (page: Page) => void; canReview: boolean; canManageIntake: boolean; canPublish: boolean; canAdvance: boolean
+  go: (page: Page) => void; canReview: boolean; canManageIntake: boolean; canPublish: boolean; canAdvance: boolean; canManageTimeline: boolean
 }) {
   const api = useMemo(() => client.conference(workspace.id), [client, workspace.id])
   const rounds = useConferenceQuery(workspace.id, api.rounds)
   if (page === 'templates') return <InstructionTemplates api={api} />
   if (page === 'tags') return <MessageTemplates api={api} />
   if (page === 'audit') return <Audit api={api} />
+  if (page === 'timeline') return <Timeline api={api} canManage={canManageTimeline} />
   if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
   if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />
   if (page === 'messages') return <Messages api={api} userId={user.id} rounds={rounds.data} canPublish={canPublish} />

@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ChevronRight, Mail, Search, Send } from 'lucide-react'
 import type { MessageRow, MessageUser, Round } from '../../api/conference.ts'
+import { simulationStamp } from '../../api/timeline.ts'
 import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
 import { Empty, ReadState, Refresh, RoundField } from './QueryState.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
@@ -9,7 +10,8 @@ const audienceLabels = { conference: '公开消息', recipients: '非对称消�
 const audienceOptions = Object.entries(audienceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)
 
 function messageMetadata(message: MessageRow) {
-  return [audienceLabels[message.isBroadcast ? 'conference' : 'recipients'], message.senderName, dateTime(message.createdAt)].filter(Boolean).join(' · ')
+  return [audienceLabels[message.isBroadcast ? 'conference' : 'recipients'], message.senderName, dateTime(message.createdAt),
+    simulationStamp(message.simulationAtMs)].filter(Boolean).join(' · ')
 }
 
 function MessageTags({ tags, filter }: { tags: MessageRow['tags']; filter?: (id: string) => void }) {

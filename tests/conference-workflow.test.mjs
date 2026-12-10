@@ -259,6 +259,72 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     const { checkDshTools } = await import('./dsh-instruction-tools.mjs')
     await checkDshTools({ dir, url, conference, other, chair, delegate: alice, request })
   })
+  await t.test('simulation clock, historical dates and immutable conference timestamps', async () => {
+    const endpoint = base + '/timeline'
+    const read = () => request(delegate, 'GET', endpoint)
+    const change = (expectedVersion, action, fields = {}, status = 200) =>
+      request(admin, 'POST', endpoint + '/anchors', { expectedVersion, action, ...fields }, status)
+    const bce = { era: 'BCE', year: 1, month: 12, day: 31, hour: 23, minute: 59, second: 59 }
+    const ce = { era: 'CE', year: 1, month: 1, day: 1 }
+    const start = (await read()).version
+    const foreign = await request(admin, 'GET', otherBase + '/timeline')
+    assert.equal(foreign.anchor, null)
+    await request(delegate, 'GET', otherBase + '/timeline', undefined, 403)
+    await request(delegate, 'GET', endpoint + '/anchors', undefined, 403)
+    await request(delegate, 'POST', endpoint + '/anchors', { expectedVersion: start, action: 'pause' }, 403)
+    await change(start, 'setTime', { time: { ...ce, month: 2, day: 29 } }, 400)
+    await change(start, 'setTime', { time: { ...ce, year: 0 } }, 400)
+    await change(start, 'setTime', { time: ce, rate: -1 }, 400)
+    const bc = await change(start, 'setTime', { time: bce, rate: 0 })
+    assert.deepEqual((await read()).simulationTime, { ...bce, millisecond: 0 })
+    const doc = await request(delegate, 'POST', instructions, { title: '历史照会', content: '初稿' }, 201)
+    const docPath = instructions + '/' + doc.id
+    const note = await request(admin, 'POST', messages, { title: '纪年', content: '会中消息', audience: 'conference' }, 201)
+    const race = await Promise.all([1, 2].map(() => change(bc.version, 'setTime', { time: ce }, [200, 409])))
+    assert.deepEqual(race.sort(), [200, 409])
+    const ad = await read()
+    assert.equal(ad.anchor.simulationAtMs - bc.anchor.simulationAtMs, 1000)
+    assert.equal(ad.anchor.rate, 0)
+    await request(admin, 'POST', docPath + '/reviews', { expectedVersion: 1, decision: 'returned', feedback: '修改后重交' })
+    const leap = await change(ad.version, 'setTime', { time: { era: 'BCE', year: 401, month: 2, day: 29 } })
+    assert.equal(leap.simulationTime.day, 29)
+    await request(delegate, 'POST', docPath + '/revisions', { expectedVersion: 2, title: '历史照会', content: '修订' })
+    const detail = await request(delegate, 'GET', docPath)
+    assert.deepEqual(detail.revisions.map(r => r.simulationAtMs), [bc.anchor.simulationAtMs, leap.anchor.simulationAtMs])
+    assert.equal(detail.reviews[0].simulationAtMs, ad.anchor.simulationAtMs)
+    assert.equal((await request(delegate, 'GET', messages + '/' + note.id)).simulationAtMs, bc.anchor.simulationAtMs)
+    assert.equal((await request(delegate, 'GET', path)).revisions[0].simulationAtMs, null)
+    const running = await change(leap.version, 'setRate', { rate: 1.5 })
+    assert.equal(running.anchor.simulationAtMs, leap.anchor.simulationAtMs)
+    const paused = await change(running.version, 'pause')
+    assert.equal(paused.anchor.simulationAtMs, running.anchor.simulationAtMs + Math.trunc((paused.serverNowMs - running.serverNowMs) * 1.5))
+    assert.deepEqual((await read()).simulationTime, paused.simulationTime)
+    const resumed = await change(paused.version, 'resume')
+    assert.equal(resumed.anchor.rate, 1.5)
+    assert.equal(resumed.anchor.simulationAtMs, paused.anchor.simulationAtMs)
+    const history = await request(admin, 'GET', endpoint + '/anchors?limit=2')
+    assert.deepEqual(history.items.map(a => a.version), [resumed.version, paused.version])
+    const older = await request(admin, 'GET', endpoint + '/anchors?beforeVersion=' + history.nextBeforeVersion)
+    assert.equal(older.items[0].version, running.version)
+    const transition = await change(resumed.version, 'setTime', { time: bce, rate: 1000 })
+    await new Promise(resolve => setTimeout(resolve, 20))
+    const crossed = await read()
+    const elapsed = crossed.serverNowMs - transition.serverNowMs
+    assert.ok(elapsed > 0)
+    const expected = new Date(bc.anchor.simulationAtMs + elapsed * 1000)
+    assert.deepEqual(crossed.simulationTime, { era: 'CE', year: expected.getUTCFullYear(),
+      month: expected.getUTCMonth() + 1, day: expected.getUTCDate(), hour: expected.getUTCHours(),
+      minute: expected.getUTCMinutes(), second: expected.getUTCSeconds(), millisecond: expected.getUTCMilliseconds() })
+    const grant = await request(admin, 'POST', base + '/groups',
+      { name: '时间管理员', permissionKeys: ['conference.timeline.manage'] }, 201)
+    const membership = base + '/groups/' + grant.id + '/members/' + alice.user.id
+    await request(admin, 'PUT', membership, undefined, 204)
+    await request(delegate, 'POST', endpoint + '/anchors', { expectedVersion: crossed.version, action: 'pause' })
+    await request(admin, 'DELETE', membership, undefined, 204)
+    await request(delegate, 'POST', endpoint + '/anchors', { expectedVersion: crossed.version + 1, action: 'resume' }, 403)
+    assert.equal((await request(admin, 'GET', otherBase + '/timeline')).version, 0)
+    assert.equal((await request(delegate, 'GET', instructions + '/submission-switch')).paused, false)
+  })
   await t.test('users own their conferences and instance administrators can place members across conferences', async () => {
     await request(null, 'POST', '/workspaces', { name: 'Anonymous' }, 401)
     const own = await request(delegate, 'POST', '/workspaces', { name: 'Delegates council', ownerId: chair.user.id }, 201)

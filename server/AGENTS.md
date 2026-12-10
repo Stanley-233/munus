@@ -7,6 +7,7 @@
 | 启动服务、配置数据库和实例管理员、查看 OpenAPI | [服务宿主](Munus.Server/AGENTS.md) |
 | 创建会议、管理席位、邀请、用户组、调动成员 | [工作区 API 与权限](Munus.Workspaces/AGENTS.md) |
 | 会期、指令、模板、消息、标签、审计查询 | [会议 API](Munus.Conference/AGENTS.md) |
+| 会议模拟时间、公元前日期、流速和锚点 | [时间轴 API](Munus.Time/AGENTS.md) |
 | 平台数据库、实体和 EF Core 迁移 | [Munus.Persistence](Munus.Persistence/) |
 | 成员资格、权限检查和写入事务 | [WorkspaceAuthorization](Munus.Authorization/WorkspaceAuthorization.cs) |
 

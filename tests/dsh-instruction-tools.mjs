@@ -48,6 +48,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     const tools = ['list_instruction', 'get_instruction', 'submit_instruction', 'resubmit_instruction', 'review_instruction']
     const designTools = ['list_instruction_templates', 'get_instruction_template', 'list_message_tags', 'list_messages', 'get_message',
       'get_instruction_intake', 'set_instruction_intake',
+      'get_timeline', 'list_time_anchors', 'update_timeline',
       'publish_instruction_template', 'archive_instruction_template', 'set_default_instruction_template', 'manage_message_tag', 'publish_message', 'list_message_recipients']
     let designCatalog
     let steps, catalogs, beforeReply
@@ -98,6 +99,12 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     const created = (await request(delegate.accessToken, 'GET', base + '/search?query=DSH+integration')).items[0]
     assert.ok(created, 'DSH submitted instruction into the selected conference')
     select(chair)
+    await prompt(['get_timeline', {}])
+    const timeline = outcomes.get('get_timeline').value
+    assert.equal(timeline.anchor, null)
+    await prompt(['update_timeline', { expectedVersion: timeline.version, action: 'setTime', rate: 0,
+      time: { era: 'BCE', year: 450, month: 7, day: 28, hour: 8 } }], ['list_time_anchors', {}])
+    assert.equal(outcomes.get('list_time_anchors').value.items[0].simulationAtMs, -76318300800000)
     assert.deepEqual(await prompt(['list_instruction', { query: draft.title, statuses: ['submitted'], mode: 'count' }],
       ['get_instruction', { id: created.id }],
       ['review_instruction', { id: created.id, expectedVersion: created.version, decision: 'returned',
@@ -114,6 +121,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     await prompt(['get_instruction_intake', {}], ['submit_instruction', draft],
       ['resubmit_instruction', { id: created.id, expectedVersion: returned.version, ...draft }])
     assert.ok(!designCatalog.includes('set_instruction_intake'))
+    assert.ok(designCatalog.includes('get_timeline') && !designCatalog.includes('update_timeline') && !designCatalog.includes('list_time_anchors'))
     assert.deepEqual(outcomes.get('get_instruction_intake').value, { paused: true })
     for (const tool of ['submit_instruction', 'resubmit_instruction'])
       assert.match(JSON.stringify(outcomes.get(tool).error), /已暂停指令提交/)

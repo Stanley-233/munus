@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Persistence;
+using Munus.Time;
 
 namespace Munus.Conference;
 
@@ -103,7 +104,7 @@ internal static class InstructionEndpoints
         var reviews = await db.InstructionReviews.Where(x => x.ConferenceId == workspaceId && x.InstructionId == id &&
                 x.Version <= item.Version && (canReview || !x.IsInternalOnly))
             .OrderBy(x => x.Version).Select(x => new ReviewResponse(x.Id, x.RevisionNumber, x.ReviewerId,
-                x.FromStatus, x.ToStatus, x.Feedback, canReview ? x.InternalNote : null, x.CreatedAt)).ToArrayAsync(ct);
+                x.FromStatus, x.ToStatus, x.Feedback, canReview ? x.InternalNote : null, x.CreatedAt, x.SimulationAtMs)).ToArrayAsync(ct);
         var roundName = item.RoundId is Guid roundId ? (await db.Rounds.FindAsync([workspaceId, roundId], ct))?.Name : null;
         return TypedResults.Ok(new { item.Id, item.ConferenceId, item.RoundId, roundName, item.SubmitterId,
             item.CreatedAt, item.Status, item.Version, item.RevisionNumber, revisions, reviews });
@@ -183,7 +184,8 @@ internal static class InstructionEndpoints
 
         if (!ValidText(title, content, type)) return TypedResults.BadRequest("请填写有效的标题和正文。");
         db.InstructionRevisions.Add(new InstructionRevision(item.ConferenceId, item.Id, item.RevisionNumber, title!.Trim(), content!, type?.Trim(), now)
-        { TemplateId = templateId, TemplateVersion = version,
+        { SimulationAtMs = await ConferenceClock.CaptureAsync(db, item.ConferenceId, now, ct),
+            TemplateId = templateId, TemplateVersion = version,
             FieldValuesJson = request.FieldValues == null ? null : JsonSerializer.Serialize(request.FieldValues) });
         return null;
     }
@@ -208,8 +210,10 @@ internal static class InstructionEndpoints
         var from = item.Status;
         item.Status = request.Decision ?? from;
         item.Version++;
+        var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var review = new InstructionReview(Guid.NewGuid(), workspaceId, id, item.RevisionNumber, item.Version,
-            http.ActorId(), from, item.Status, feedback, note, internalOnly, clock.GetUtcNow().ToUnixTimeMilliseconds());
+            http.ActorId(), from, item.Status, feedback, note, internalOnly, now)
+        { SimulationAtMs = await ConferenceClock.CaptureAsync(db, workspaceId, now, ct) };
         db.InstructionReviews.Add(review);
         audit.Record(workspaceId, "instruction.reviewed", "instruction", id, review.Id,
             new { revision = item.RevisionNumber, from, to = item.Status });
@@ -233,4 +237,5 @@ public sealed record SubmitInstructionRequest(Guid? RoundId) : InstructionInput;
 public sealed record ResubmitInstructionRequest(int ExpectedVersion) : InstructionInput;
 public sealed record ReviewInstructionRequest(int ExpectedVersion, string? Decision, string? Feedback, string? InternalNote);
 public sealed record ReviewResponse(Guid Id, int RevisionNumber, Guid ReviewerId, string FromStatus, string ToStatus,
-    string? Feedback, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InternalNote, long CreatedAt);
+    string? Feedback, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? InternalNote,
+    long CreatedAt, long? SimulationAtMs);
