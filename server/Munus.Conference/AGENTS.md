@@ -8,6 +8,7 @@
 | --- | --- |
 | `GET /rounds`、`POST /rounds` | 列表最后一项是当前会期。开始第一会期传 `{}`，推进时传 `previousRoundId`，可选填 `name`。 |
 | `GET /instructions/context` | 获取当前账号在本会的席位、权限和当前会期，供指令表单和 Agent 使用。 |
+| `GET /instructions/submission-switch`、`PUT /instructions/submission-switch` | 成员可读 `{paused}`。所有者或拥有 `conference.instructions.intake.manage` 权限的成员可传 `{"paused": true}` 暂停，或传 `false` 恢复。每场会议默认允许提交。暂停期间首次提交和退回重提返回 409 和 `instruction_submission_paused`，主席可继续批改。 |
 | `POST /instructions` | 有启用模板时传 `templateId`、`templateVersion`、`fieldValues`，按模板决定标题。没有启用模板时传 `title`、`content` 和可选的 `type`。 |
 | `GET /instructions`、`GET /instructions/{id}` | 列表可按 `status`、`roundId` 筛选。详情包含按序排列的 `revisions` 和 `reviews`。代表可见自己的指令和正式反馈，有批改权限的成员可见全会指令和内部备注。 |
 | `GET /instructions/search` | `query` 搜索标题和当前正文，可组合 `statuses`（可重复）、`submitterId` 和 `round`（`current`、`none` 或会期 ID）。默认最近 10 条，`limit` 为 1–30。沿用筛选条件，将 `nextCursor` 作为 `cursor` 翻页。仅计数用 `mode=count`，结果为 `total`。 |
@@ -37,7 +38,7 @@
 
 ## 权限与审计
 
-会议所有者可以管理指令模板和消息标签，用户组可分别获得 `conference.instructions.templates.manage` 或 `conference.messages.templates.manage`。标签用于展示和筛选。发布消息需要 `conference.messages.publish`。主席团推荐组合 `conference.chair` 提供推进会期、批改指令和发布消息的权限。操作日志另需 `conference.audit.read`。[权限注册](ConferenceEndpoints.cs)
+会议所有者可以管理指令模板和消息标签，用户组可分别获得 `conference.instructions.templates.manage` 或 `conference.messages.templates.manage`。标签用于展示和筛选。发布消息需要 `conference.messages.publish`。主席团推荐组合 `conference.chair` 包含推进会期、管理指令提交、批改指令和发布消息。操作日志另需 `conference.audit.read`。[权限注册](ConferenceEndpoints.cs)
 
 | 方法和路径 | 请求与行为 |
 | --- | --- |

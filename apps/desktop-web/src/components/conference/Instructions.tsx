@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import { ChevronLeft, ChevronRight, Plus, Search } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Pause, Play, Plus, Search } from 'lucide-react'
 import { instructionStatus, type InstructionDetail, type InstructionRow, type InstructionStatus, type Round } from '../../api/conference.ts'
-import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
+import { dateTime, formValues, useConferenceQuery, useSubmissionSwitch, useWrite, type ConferenceApi } from './data.ts'
 import { Empty, ReadState, Refresh } from './QueryState.tsx'
 import { InstructionForm } from './InstructionForm.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
@@ -18,7 +18,25 @@ export function InstructionTable({ items, onSelect }: { items: InstructionRow[];
     </tr>)}</tbody></table></div>
 }
 
-export function Instructions({ api, rounds, userId, review }: { api: ConferenceApi; rounds: Round[]; userId: string; review: boolean }) {
+export function SubmissionControl({ api, onCreate }: { api: ConferenceApi; onCreate?: () => void }) {
+  const state = useSubmissionSwitch(api)
+  const write = useWrite()
+  const paused = state.data?.paused
+  return <>
+    {state.error && <ReadState error={state.error} retry={state.refresh} />}
+    {onCreate ? <>
+      {paused && <span className="meeting-muted">已暂停提交</span>}
+      <button className="meeting-primary" onClick={onCreate}><Plus />{paused ? '撰写指令' : '提交指令'}</button>
+    </> : <button className="meeting-secondary" disabled={paused === undefined || write.busy} onClick={() => {
+      void write.run(async () => { await api.setSubmissionPaused(!paused); state.refresh() })
+    }}>{paused ? <Play /> : <Pause />}{paused ? '恢复提交' : '暂停提交'}</button>}
+    {write.error && <span className="meeting-error" role="alert">{write.error}</span>}
+  </>
+}
+
+export function Instructions({ api, rounds, userId, review, canManageIntake }: {
+  api: ConferenceApi; rounds: Round[]; userId: string; review: boolean; canManageIntake: boolean
+}) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState(review ? 'submitted' : '')
   const [round, setRound] = useState('')
@@ -36,7 +54,7 @@ export function Instructions({ api, rounds, userId, review }: { api: ConferenceA
   const updated = () => { setCursors([]); list.refresh() }
   return <>
     <div className="meeting-title"><h1>{review ? '指令批改' : '我的指令'}</h1><div><Refresh onClick={list.refresh} />
-      {!review && <button className="meeting-primary" onClick={() => setCreate(true)}><Plus />提交指令</button>}</div></div>
+      {(!review || canManageIntake) && <SubmissionControl api={api} onCreate={review ? undefined : () => setCreate(true)} />}</div></div>
     <div className="meeting-tools">
       <label className="meeting-search"><Search size={15} /><input type="search" aria-label="搜索指令" placeholder="搜索标题或正文" maxLength={250}
         value={query} onChange={e => { setQuery(e.target.value); setCursors([]) }} /></label>

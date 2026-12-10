@@ -63,6 +63,7 @@ const actionLabels: Record<string, string> = {
   'message-tag.renamed': '修改消息标签', 'message-tag.archived': '归档消息标签',
   'conference.created': '创建会议', 'conference.owner-transferred': '移交会议所有权',
   'round.started': '开始会期', 'instruction.submitted': '提交指令', 'instruction.resubmitted': '重新提交指令',
+  'instruction.submission-paused': '暂停指令提交', 'instruction.submission-resumed': '恢复指令提交',
   'instruction.reviewed': '批改指令', 'message.published': '发布消息', 'message.revoked': '撤回消息',
   'member.seat-changed': '更新席位', 'member.administrator-changed': '变更管理员身份',
   'member.joined': '加入会议', 'member.assigned': '分配成员', 'member.moved-in': '调入成员', 'member.moved-out': '调出成员',

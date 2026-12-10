@@ -22,6 +22,7 @@ const templateDefinition = { type: 'object', required: true, additionalPropertie
   } } },
 } }
 const permissions = {
+  set_instruction_intake: 'conference.instructions.intake.manage',
   publish_instruction_template: 'conference.instructions.templates.manage',
   set_default_instruction_template: 'conference.instructions.templates.manage',
   archive_instruction_template: 'conference.instructions.templates.manage',
@@ -29,6 +30,9 @@ const permissions = {
   list_message_recipients: 'conference.messages.publish', publish_message: 'conference.messages.publish',
 }
 const definitions = {
+  get_instruction_intake: { description: '查询本会是否已暂停指令提交。', parameters: {} },
+  set_instruction_intake: { description: '暂停或恢复本会所有指令的首次提交和退回重提。', parameters: {
+    paused: { type: 'boolean', required: true, description: 'true 暂停提交，false 恢复提交。' } } },
   list_instruction_templates: { description: '列出本会已发布的指令模板与默认模板。', parameters: {} },
   get_instruction_template: { description: '读取模板字段、标题规则，可指定历史版本。', parameters: { id: recordId, version: { type: 'integer' } } },
   publish_instruction_template: { description: '把设计发布到当前会议。更新时传模板 ID 和所读版本。', parameters: {

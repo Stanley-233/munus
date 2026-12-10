@@ -31,4 +31,4 @@ Debug 宿主打开 `http://127.0.0.1:5173`。联调多人会议时，另开终�
 | 当前会议与账号的绑定、工具调用转发 | [桌面工具连接](desktop-web/src/dsh/instructionTools.ts) |
 | 工作台和 Agent 共用的 HTTP 客户端 | [MunusClient](desktop-web/src/api/munusClient.ts) |
 
-代表可查询、提交和重提自己的指令。有批改权限时，工具列表还会提供 `review_instruction`。模板、消息标签和消息发布也分别按权限开放。切换账号或会议会结束原连接，退出登录后本地会话和资料检索仍可使用。联调工具权限和会议切换时，运行[后端集成测试](../server/AGENTS.md#集成测试)。
+代表可查询、提交和重提自己的指令，用 `get_instruction_intake` 查询本会是否暂停提交。管理指令提交权限开放 `set_instruction_intake`，批改权限开放 `review_instruction`。模板、消息标签和消息发布也分别按权限开放。切换账号或会议会结束原连接，退出登录后本地会话和资料检索仍可使用。联调工具权限和会议切换时，运行[后端集成测试](../server/AGENTS.md#集成测试)。

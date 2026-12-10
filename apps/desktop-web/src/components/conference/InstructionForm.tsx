@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react'
 import type { FieldValues, InstructionInput, Revision, Round, TemplateDefinition } from '../../api/conference.ts'
-import { useConferenceQuery, titlePreview, type ConferenceApi, type TitleSeat } from './data.ts'
+import { useConferenceQuery, useSubmissionSwitch, titlePreview, type ConferenceApi, type TitleSeat } from './data.ts'
 import { ReadState } from './QueryState.tsx'
 
 interface Props {
@@ -26,10 +26,11 @@ export function InstructionForm(props: Props) {
   </>
 }
 
-function EntryFields({ prior, priorRound, rounds, definition, templateId, version, seat, busy, error, submit }: Props & {
+function EntryFields({ api, prior, priorRound, rounds, definition, templateId, version, seat, busy, error, submit }: Props & {
   definition?: TemplateDefinition; templateId?: string; version: number | null; seat?: TitleSeat
 }) {
   const formId = useId()
+  const intake = useSubmissionSwitch(api)
   const [values, setValues] = useState<FieldValues>(prior?.fieldValues ?? {})
   const [roundId, setRoundId] = useState('')
   const [titleEdit, setTypedTitle] = useState<string | null>()
@@ -41,6 +42,7 @@ function EntryFields({ prior, priorRound, rounds, definition, templateId, versio
   const fixed = definition?.titleMode === 'fixed'
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
+    if (busy || intake.data?.paused !== false) return
     const body = templateId && version ? { templateId, templateVersion: version, fieldValues: values, title: fixed ? undefined : typedTitle ?? undefined }
       : { title: typedTitle ?? '', content, type: prior?.type }
     submit(body, roundId || null)
@@ -73,6 +75,8 @@ function EntryFields({ prior, priorRound, rounds, definition, templateId, versio
         : <input {...attrs} onChange={e => set(e.target.value)} />}{note}</div>
     }) : <label>指令正文<textarea required maxLength={100000} rows={6} value={content} onChange={e => setContent(e.target.value)} /></label>}
     {error && <p role="alert">{error}</p>}
-    <button className="meeting-primary" disabled={busy}>{prior ? '重新提交' : '提交指令'}</button>
+    {intake.error && <ReadState error={intake.error} retry={intake.refresh} />}
+    <button className="meeting-primary" disabled={busy || intake.data?.paused !== false}>
+      {intake.data?.paused ? '已暂停提交' : prior ? '重新提交' : '提交指令'}</button>
   </form>
 }

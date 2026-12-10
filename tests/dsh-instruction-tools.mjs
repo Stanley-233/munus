@@ -47,6 +47,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     agent.model.select({ provider: 'munus-test', model: 'scripted' })
     const tools = ['list_instruction', 'get_instruction', 'submit_instruction', 'resubmit_instruction', 'review_instruction']
     const designTools = ['list_instruction_templates', 'get_instruction_template', 'list_message_tags', 'list_messages', 'get_message',
+      'get_instruction_intake', 'set_instruction_intake',
       'publish_instruction_template', 'archive_instruction_template', 'set_default_instruction_template', 'manage_message_tag', 'publish_message', 'list_message_recipients']
     let designCatalog
     let steps, catalogs, beforeReply
@@ -105,9 +106,20 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     assert.equal(outcomes.get('get_instruction').value.revisions[0].content, draft.content)
     await prompt(['review_instruction', { id: created.id, expectedVersion: created.version, decision: 'approved' }])
     assert.match(JSON.stringify(outcomes.get('review_instruction').error), /409/)
+    await prompt(['set_instruction_intake', { paused: true }])
+    assert.deepEqual(outcomes.get('set_instruction_intake').value, { paused: true })
     select(delegate)
     const returned = await request(delegate.accessToken, 'GET', base + '/' + created.id)
     assert.equal(returned.status, 'returned')
+    await prompt(['get_instruction_intake', {}], ['submit_instruction', draft],
+      ['resubmit_instruction', { id: created.id, expectedVersion: returned.version, ...draft }])
+    assert.ok(!designCatalog.includes('set_instruction_intake'))
+    assert.deepEqual(outcomes.get('get_instruction_intake').value, { paused: true })
+    for (const tool of ['submit_instruction', 'resubmit_instruction'])
+      assert.match(JSON.stringify(outcomes.get(tool).error), /已暂停指令提交/)
+    select(chair)
+    await prompt(['set_instruction_intake', { paused: false }])
+    select(delegate)
     await prompt(['get_instruction', { id: created.id }],
       ['resubmit_instruction', { id: created.id, expectedVersion: returned.version, ...draft, content: 'Revised' }])
     assert.ok(!JSON.stringify(outcomes.get('get_instruction').value).includes('Chair only'))

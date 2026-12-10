@@ -29,21 +29,32 @@ export const dateTime = (value: number) => new Date(value).toLocaleString('zh-CN
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 })
 
-export function useConferenceQuery<T>(key: string, fetchData: (signal: AbortSignal) => Promise<T>) {
+export function useConferenceQuery<T>(key: string, fetchData: (signal: AbortSignal) => Promise<T>, pollMs?: number) {
   const read = useEffectEvent(fetchData)
   const [revision, setRevision] = useState(0)
   const [result, setResult] = useState<{ key: string; data?: T; error?: string }>()
   const request = key + ':' + revision
   useEffect(() => {
     const controller = new AbortController()
-    read(controller.signal).then(data => {
-      if (!controller.signal.aborted) setResult({ key: request, data })
-    }).catch(err => {
-      if (!controller.signal.aborted) setResult({ key: request, error: formatApiError(err, '读取失败，请重试。') })
-    })
-    return () => controller.abort()
-  }, [request])
+    let timer: ReturnType<typeof setTimeout>
+    async function load() {
+      try {
+        const data = await read(controller.signal)
+        if (!controller.signal.aborted) setResult({ key: request, data })
+      } catch (err) {
+        if (!controller.signal.aborted) setResult({ key: request, error: formatApiError(err, '读取失败，请重试。') })
+      } finally {
+        if (pollMs && !controller.signal.aborted) timer = setTimeout(load, pollMs)
+      }
+    }
+    void load()
+    return () => { controller.abort(); clearTimeout(timer) }
+  }, [request, pollMs])
   return { ...(result?.key === request ? result : {}), refresh: () => setRevision(x => x + 1) }
+}
+
+export function useSubmissionSwitch(api: ConferenceApi) {
+  return useConferenceQuery('submission-switch', api.submissionSwitch, 5000)
 }
 
 export function useWrite() {

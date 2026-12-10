@@ -222,6 +222,39 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     await request(delegate, 'GET', messages + '?audience=unknown', undefined, 400)
   })
 
+  await t.test('submission pause applies to one conference and survives advancing the round', async () => {
+    const control = instructions + '/submission-switch'
+    assert.deepEqual(await request(delegate, 'GET', control), { paused: false })
+    await request(delegate, 'PUT', control, { paused: true }, 403)
+    const group = await request(admin, 'POST', base + '/groups',
+      { name: '收件员', permissionKeys: ['conference.instructions.intake.manage'] }, 201)
+    const member = base + '/groups/' + group.id + '/members/' + bob.user.id
+    await request(admin, 'PUT', member, undefined, 204)
+    const original = await request(delegate, 'POST', instructions, content, 201)
+    const itemPath = instructions + '/' + original.id
+    await request(bob.accessToken, 'GET', itemPath, undefined, 404)
+    await request(bob.accessToken, 'PUT', control, { paused: true })
+    await request(admin, 'PUT', control, { paused: true })
+    await request(admin, 'PUT', control, {}, [400])
+    await request(admin, 'POST', base + '/rounds', { previousRoundId: second.id }, 201)
+    await request(admin, 'POST', itemPath + '/reviews', { expectedVersion: 1, decision: 'returned', feedback: '请补充' })
+    const revision = { ...content, expectedVersion: 2 }
+    assert.equal((await request(delegate, 'POST', itemPath + '/revisions', revision, 409)).code, 'instruction_submission_paused')
+    for (const roundId of [null, round.id]) {
+      assert.equal((await request(delegate, 'POST', instructions, { ...content, roundId }, 409)).code, 'instruction_submission_paused')
+    }
+    assert.deepEqual(await request(delegate, 'GET', control), { paused: true })
+    assert.equal((await request(delegate, 'GET', itemPath)).revisionNumber, 1)
+    await request(admin, 'POST', otherBase + '/instructions', content, 201)
+    await request(admin, 'PUT', control, { paused: false })
+    await request(delegate, 'POST', itemPath + '/revisions', revision)
+    await request(delegate, 'POST', instructions, content, 201)
+    const events = await request(admin, 'GET', base + '/audit?action=instruction.submission-paused')
+    assert.deepEqual(events.map(e => e.actorId), [bob.user.id])
+    assert.equal((await request(admin, 'GET', base + '/audit?action=instruction.submission-resumed')).length, 1)
+    await request(admin, 'DELETE', member, undefined, 204)
+  })
+
   await t.test('DSH exposes and runs tools for the originating conference turn', async () => {
     const { checkDshTools } = await import('./dsh-instruction-tools.mjs')
     await checkDshTools({ dir, url, conference, other, chair, delegate: alice, request })

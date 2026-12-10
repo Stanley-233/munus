@@ -10,7 +10,7 @@ import type { AccountResponse, JoinedWorkspaceResponse, WorkspaceAccessResponse,
 import { ConferenceManagement, type ManagementTab } from './ConferenceManagement.tsx'
 import { AcceptInvitationModal, CreateWorkspaceModal } from './WorkspaceModals.tsx'
 import { InstructionTemplates, MessageTemplates } from './conference/ConferenceDesign.tsx'
-import { Instructions } from './conference/Instructions.tsx'
+import { Instructions, SubmissionControl } from './conference/Instructions.tsx'
 import { Messages } from './conference/Messages.tsx'
 import { Overview, Rounds, Audit } from './conference/Overview.tsx'
 import { useConferenceQuery } from './conference/data.ts'
@@ -59,9 +59,10 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   const permitted = (key: string) => !!activeAccess?.permissionKeys.includes(key)
   const manage = !!(activeAccess?.isOwner || activeAccess?.isPermissionAdministrator)
   const canReview = permitted('conference.instructions.review')
+  const canManageIntake = permitted('conference.instructions.intake.manage')
   const canPublish = permitted('conference.messages.publish')
   const visible: Record<Page, boolean> = {
-    overview: true, rounds: true, mine: true, messages: true, review: canReview,
+    overview: true, rounds: true, mine: true, messages: true, review: canReview || canManageIntake,
     templates: permitted('conference.instructions.templates.manage'), tags: permitted('conference.messages.templates.manage'),
     members: manage, invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
@@ -119,7 +120,7 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
             <ConferenceManagement key={page} client={client} workspace={workspace} access={activeAccess}
               currentUser={user} activeTab={page} onAccessChanged={props.onRefreshAccess} /> :
           <ConferenceBusiness client={client} workspace={workspace} role={role} user={user} page={page} go={setSelected} canReview={canReview}
-            canPublish={canPublish} canAdvance={permitted('conference.rounds.manage')} />}
+            canManageIntake={canManageIntake} canPublish={canPublish} canAdvance={permitted('conference.rounds.manage')} />}
       </div></div>
     </section>, layout.content)}
     {modal === 'create' && <CreateWorkspaceModal client={client} onClose={() => setModal(null)} onCreated={async w => {
@@ -129,9 +130,9 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   </>
 }
 
-function ConferenceBusiness({ client, workspace, role, user, page, go, canReview, canPublish, canAdvance }: {
+function ConferenceBusiness({ client, workspace, role, user, page, go, canReview, canManageIntake, canPublish, canAdvance }: {
   client: MunusClient; workspace: WorkspaceResponse; role: string; user: AccountResponse; page: Exclude<Page, ManagementTab>
-  go: (page: Page) => void; canReview: boolean; canPublish: boolean; canAdvance: boolean
+  go: (page: Page) => void; canReview: boolean; canManageIntake: boolean; canPublish: boolean; canAdvance: boolean
 }) {
   const api = useMemo(() => client.conference(workspace.id), [client, workspace.id])
   const rounds = useConferenceQuery(workspace.id, api.rounds)
@@ -141,6 +142,8 @@ function ConferenceBusiness({ client, workspace, role, user, page, go, canReview
   if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
   if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />
   if (page === 'messages') return <Messages api={api} userId={user.id} rounds={rounds.data} canPublish={canPublish} />
-  if (page === 'mine' || page === 'review') return <Instructions key={page} api={api} rounds={rounds.data} userId={user.id} review={page === 'review'} />
+  if (page === 'review' && !canReview) return <div className="meeting-title"><h1>指令批改</h1><div><SubmissionControl api={api} /></div></div>
+  if (page === 'mine' || page === 'review') return <Instructions key={page} api={api} rounds={rounds.data} userId={user.id}
+    review={page === 'review'} canManageIntake={canManageIntake} />
   return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds.data} review={canReview} canPublish={canPublish} go={go} />
 }

@@ -103,7 +103,10 @@ public sealed class Account : IdentityUser<Guid>
 }
 
 public sealed record Session(string TokenHash, Guid UserId, long ExpiresAt);
-public sealed record Workspace(Guid Id, string Name, Guid OwnerId);
+public sealed record Workspace(Guid Id, string Name, Guid OwnerId)
+{
+    public bool InstructionSubmissionPaused { get; set; }
+}
 public sealed record WorkspaceMember(Guid WorkspaceId, Guid UserId)
 {
     public bool HasLeft { get; set; }

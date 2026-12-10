@@ -380,6 +380,8 @@ export class MunusClient {
     const write = (path: string, method: string, body?: unknown) => this.requestJson(base + path, { method, authenticated: true, body })
     return {
       context: (signal: AbortSignal) => this.instructionContext(workspaceId, signal),
+      submissionSwitch: (signal: AbortSignal) => get<{ paused: boolean }>('/instructions/submission-switch', signal),
+      setSubmissionPaused: (paused: boolean) => write('/instructions/submission-switch', 'PUT', { paused }),
       templates: (signal: AbortSignal) => get<TemplateSummary[]>('/instruction-templates', signal),
       template: (id: string, version: number | null, signal: AbortSignal) => get<PublishedTemplate>('/instruction-templates/' + id + (version ? '?version=' + version : ''), signal),
       saveTemplate: (definition: TemplateDefinition, prior?: {id: string; version: number}) => write('/instruction-templates' + (prior ? '/' + prior.id : ''), prior ? 'PUT' : 'POST', { definition, expectedVersion: prior?.version }),
@@ -425,6 +427,8 @@ export class MunusClient {
     }
     const send = (path: string, method = 'GET', body?: unknown) => this.requestJson(root + path, { ...options, method, body })
     switch (tool) {
+      case 'get_instruction_intake': return send('/instructions/submission-switch')
+      case 'set_instruction_intake': return send('/instructions/submission-switch', 'PUT', { paused: args.paused })
       case 'list_instruction_templates': return { items: await send('/instruction-templates') }
       case 'get_instruction_template': return send('/instruction-templates/' + uuid(args.id) + (args.version ? '?version=' + Number(args.version) : ''))
       case 'publish_instruction_template': return send('/instruction-templates' + (args.id ? '/' + uuid(args.id) : ''), args.id ? 'PUT' : 'POST',

@@ -18,6 +18,7 @@ public static class ConferenceEndpoints
 
     public static void AddConferencePermissions(this IServiceCollection services)
     {
+        services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageInstructionIntake, "管理指令提交", "暂停或恢复本场会议的指令提交。"));
         services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageInstructionTemplates, "管理指令模板", "发布、更新、归档指令模板及设置默认模板。"));
         services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageMessageTemplates, "管理消息模板", "创建、改名或归档本会的消息标签。"));
         services.AddSingleton(new PermissionDefinition(Review, "批改指令", "查看全会指令、回复代表并记录内部备注。"));
@@ -25,7 +26,7 @@ public static class ConferenceEndpoints
         services.AddSingleton(new PermissionDefinition(Publish, "发布会议消息", "发布公开消息和非对称消息，撤回自己发布的消息。"));
         services.AddSingleton(new PermissionDefinition(ReadAudit, "查看会议审计", "按操作用户、操作类型或对象查询会议日志。"));
         services.AddSingleton(new PermissionBundle("conference.chair", "主席团", "处理会期、指令和消息。",
-            "主席团", [Review, ManageRounds, Publish]));
+            "主席团", [Review, WorkspaceAuthorization.ManageInstructionIntake, ManageRounds, Publish]));
     }
 
     public static void MapConferenceEndpoints(this RouteGroupBuilder workspace)

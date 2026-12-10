@@ -17,11 +17,35 @@ internal static class InstructionEndpoints
         group.MapGet("", ListAsync);
         group.MapGet("/search", InstructionSearch.RunAsync);
         group.MapGet("/context", ContextAsync);
+        group.MapGet("/submission-switch", ReadSubmissionSwitchAsync);
+        group.MapPut("/submission-switch", SetSubmissionSwitchAsync).RequireWorkspacePermission(WorkspaceAuthorization.ManageInstructionIntake);
         group.MapPost("", SubmitAsync);
         group.MapGet("/{id:guid}", GetAsync);
         group.MapPost("/{id:guid}/revisions", ResubmitAsync);
         group.MapPost("/{id:guid}/reviews", ReviewAsync).RequireWorkspacePermission(ConferenceEndpoints.Review);
     }
+
+    private static Task<SubmissionSwitch> ReadSubmissionSwitchAsync(Guid workspaceId, PlatformDb db, CancellationToken ct) =>
+        db.Workspaces.Where(w => w.Id == workspaceId).Select(w => new SubmissionSwitch(w.InstructionSubmissionPaused)).SingleAsync(ct);
+
+    private static async Task<IResult> SetSubmissionSwitchAsync(Guid workspaceId, SubmissionSwitch request,
+        PlatformDb db, ConferenceAudit audit, CancellationToken ct)
+    {
+        var workspace = await db.Workspaces.SingleAsync(w => w.Id == workspaceId, ct);
+        if (workspace.InstructionSubmissionPaused != request.Paused)
+        {
+            workspace.InstructionSubmissionPaused = request.Paused;
+            audit.Record(workspaceId, request.Paused ? "instruction.submission-paused" : "instruction.submission-resumed",
+                "conference", workspaceId);
+            await db.SaveChangesAsync(ct);
+        }
+        return TypedResults.Ok(request);
+    }
+
+    private static async Task<IResult?> CheckSubmissionAsync(Guid workspaceId, PlatformDb db, CancellationToken ct) =>
+        (await ReadSubmissionSwitchAsync(workspaceId, db, ct)).Paused
+            ? TypedResults.Conflict(new { code = "instruction_submission_paused", detail = "本会已暂停指令提交。" })
+            : null;
 
     internal static async Task<bool> CanReviewAsync(Guid workspaceId, Guid userId, WorkspaceAccess access, CancellationToken ct)
     {
@@ -88,6 +112,7 @@ internal static class InstructionEndpoints
     private static async Task<IResult> SubmitAsync(Guid workspaceId, SubmitInstructionRequest request,
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
+        if (await CheckSubmissionAsync(workspaceId, db, ct) is { } paused) return paused;
         if (!await ConferenceEndpoints.RoundExistsAsync(db, workspaceId, request.RoundId, ct))
             return TypedResults.BadRequest("Unknown round in this conference.");
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
@@ -109,6 +134,7 @@ internal static class InstructionEndpoints
         if (item == null) return TypedResults.NotFound();
         if (item.Version != request.ExpectedVersion || item.Status != InstructionStatus.Returned)
             return TypedResults.Conflict("Refresh the instruction. Only the current returned version can be resubmitted.");
+        if (await CheckSubmissionAsync(workspaceId, db, ct) is { } paused) return paused;
         var previous = await db.InstructionRevisions.FindAsync([workspaceId, id, item.RevisionNumber], ct);
         item.Status = InstructionStatus.Submitted;
         item.RevisionNumber++;
@@ -191,6 +217,8 @@ internal static class InstructionEndpoints
         return TypedResults.Ok(new { reviewId = review.Id, item.Version, item.Status, item.RevisionNumber });
     }
 }
+
+public sealed record SubmissionSwitch([property: JsonRequired] bool Paused);
 
 public record InstructionInput
 {

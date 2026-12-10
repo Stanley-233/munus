@@ -14,6 +14,7 @@ public static class WorkspaceAuthorization
 {
     public const string ManageInvitations = "workspace.invitations.manage";
     public const string ManageInstructionTemplates = "conference.instructions.templates.manage";
+    public const string ManageInstructionIntake = "conference.instructions.intake.manage";
     public const string ManageMessageTemplates = "conference.messages.templates.manage";
     private const string Policy = "workspace-access";
 
@@ -120,6 +121,9 @@ public sealed record WorkspaceAccessInfo(Guid WorkspaceId, Guid UserId, bool IsO
 
 public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
 {
+    private static readonly string[] OwnerPermissions = [WorkspaceAuthorization.ManageInstructionTemplates,
+        WorkspaceAuthorization.ManageMessageTemplates, WorkspaceAuthorization.ManageInstructionIntake];
+
     public Task<WorkspaceAccessInfo?> FindAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
         (from member in db.Members
          join workspace in db.Workspaces on member.WorkspaceId equals workspace.Id
@@ -128,7 +132,7 @@ public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
         .SingleOrDefaultAsync(ct);
 
     public Task<bool> HasPermissionAsync(WorkspaceAccessInfo membership, string key, CancellationToken ct) =>
-        (membership.IsOwner && key is (WorkspaceAuthorization.ManageInstructionTemplates or WorkspaceAuthorization.ManageMessageTemplates))
+        (membership.IsOwner && OwnerPermissions.Contains(key))
             || (membership.CanAdminister && key == WorkspaceAuthorization.ManageInvitations)
             ? Task.FromResult(true)
             : GrantedPermissions(membership).AnyAsync(permission => permission == key, ct);
@@ -140,7 +144,7 @@ public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
         {
             grants = grants.Append(WorkspaceAuthorization.ManageInvitations);
         }
-        if (membership.IsOwner) grants = grants.Append(WorkspaceAuthorization.ManageInstructionTemplates).Append(WorkspaceAuthorization.ManageMessageTemplates);
+        if (membership.IsOwner) grants = grants.Concat(OwnerPermissions);
         return grants.Distinct().Order(StringComparer.Ordinal).ToArray();
     }
 
