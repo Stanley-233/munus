@@ -1,10 +1,12 @@
 # Munus
 
-基于 DeepSeek Harness（DSH）的模拟联合国桌面工作台。启动后直接进入本地会话。选择存放会议文件的本地文件夹，即可让同一个 Munus 助手准备议题、整理立场文件和会议笔记。例如，问「这几版草案对资金来源的表述有什么不同？」时，助手可以调用内置的 `munus-resolution-search` Skill，列出相应文件、条款和引文。
+基于 DeepSeek Harness（DSH）的模拟联合国桌面工作台。启动后直接进入本地会话。选择存放会议文件的文件夹，即可让 Munus 助手比较本地草案、整理立场文件和会议笔记。要查公开资料，可以直接问「联大通过《2030 年可持续发展议程》时，对应的决议和草案文号是什么？请附官方链接。」内置的 `munus-resolution-search` Skill 会指导助手在线核对联合国数字图书馆等官方来源，也可在输入框键入 `/munus-resolution-search` 手动调用。
 
 模型通过 DSH 的模型设置配置。使用远程模型时，推理需要访问对应服务。需要断网使用 Agent 时，请选择已经在本机运行的兼容模型服务。
 
-新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，点击侧栏的会议名称可展开会议面板，切换工作区或按权限管理成员和邀请。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。退出登录后，会议入口和引用候选会隐藏。联机指令的提交和批改目前通过下方的会议 API 使用。
+新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，点击侧栏的会议名称可展开会议面板，切换工作区或按权限管理成员和邀请。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。
+
+登录并选中会议后，可以直接在对话里问「本会期还有多少条关于预算的指令待批？」。Munus 会议插件提供 `list_instruction`、`get_instruction`、`submit_instruction` 和 `resubmit_instruction`，具备批改权限的成员还可使用 `review_instruction`。代表可以看正式反馈和重提，主席团可以写内部备注。切换会议或账号会结束原会议的工具连接，退出登录后继续使用本地助手和资料检索 Skill。
 
 ## 本地开发
 
@@ -90,6 +92,7 @@ dotnet run --project server/Munus.Server
 | `GET /rounds`、`POST /rounds` | 会期按序号排列，最后一条是当前会期。开始第一会期提交 `{}`，推进时提交 `previousRoundId`，可选填 `name`。 |
 | `POST /instructions` | 成员提交 `title`、`content`，可选填 `type`、`roundId`。首个正文修订号为 1。 |
 | `GET /instructions`、`GET /instructions/{id}` | 列表支持 `status`、`roundId` 筛选，刚提交和重提的指令均为 `submitted`。代表可查看自己的指令和正式反馈，拥有批改权限的成员可查看全会指令和内部备注。详情含按序排列的 `revisions` 和 `reviews`。 |
+| `GET /instructions/search` | 按 `query` 搜索标题和当前正文。支持重复的 `statuses`、`submitterId`、`round`（`current`、`none` 或会期 ID）。默认返回最近 10 条摘要，`limit` 为 1–30；沿用筛选条件并传入 `cursor=上一页的 nextCursor` 翻页。`mode=count` 只返回 `total`。 |
 | `POST /instructions/{id}/reviews` | 提交 `expectedVersion` 和批改内容。`decision` 可取 `inProgress`、`returned`、`approved`、`rejected`、`feedbacked`（已反馈）。退回、驳回或标为已反馈时须填写 `feedback`。`internalNote` 仅有批改权限的成员可见，也可以单独提交而保持原状态。 |
 | `POST /instructions/{id}/revisions` | 退回后，原提交人提交 `expectedVersion` 和完整的新正文（`title`、`content`、可选的 `type`）。沿用指令编号和原会期，正文修订号递增，状态回到待批。 |
 | `POST /messages` | 提交 `title`、`content`、可选的 `roundId`。全会公告指定 `audience: "conference"`，定向消息指定 `audience: "recipients"` 和 `recipients: [{userId, readableAt?}]`。省略某人的可见时间即刻投递。 |
@@ -100,7 +103,7 @@ dotnet run --project server/Munus.Server
 
 把需要履行主席职责的成员加入拥有 `conference.chair` 推荐权限组合的组，即可推进会期、批改指令和发布消息。审计查看权限 `conference.audit.read` 可另行分配。业务变更与审计事件同事务落库。审计保存认证账号、动作、目标及关联记录 ID。可通过 `X-Munus-Client` 声明调用来源为 `ui` 或 `agent`，默认值为 `api`，该标签仅用于展示。
 
-运行以下命令可用临时 SQLite 数据库验证两个会期内的提交、退回、重提、并发批改、密信权限和审计回滚。
+运行以下命令可用临时 SQLite 数据库验证会议流程、分页和审计。集成测试还会启动隔离的 DSH Host，用脚本化模型响应验证实际工具调用、席位权限和会议切换。
 
 ```powershell
 dotnet build server/Munus.Server

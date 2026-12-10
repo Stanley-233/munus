@@ -10,6 +10,7 @@ import type {
 import { AuthScreen } from './components/AuthScreen.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
 import { accountEvent, publishConference } from './dsh/conferenceBridge.ts'
+import { bindInstructionTools } from './dsh/instructionTools.ts'
 
 function readInviteTokenFromLocation(): string {
   const params = new URLSearchParams(window.location.search)
@@ -76,6 +77,10 @@ function OnlineWorkspace() {
   }, [expiresAt, clearAuthenticatedState])
 
   const workspace = workspaces.find(ws => ws.id === activeWorkspaceId)
+  useLayoutEffect(() => {
+    if (user && workspace && activeAccess)
+      return bindInstructionTools(client, workspace.id, workspace.name, user.username)
+  }, [client, user, workspace, activeAccess])
   useLayoutEffect(() => {
     publishConference(user ? {
       username: user.username,
@@ -188,13 +193,11 @@ function OnlineWorkspace() {
   )
 
   const handleLogout = useCallback(async () => {
+    const revoke = client.logout()
+    clearAuthenticatedState(null)
     try {
-      await client.logout()
-    } catch {
-      // Clear local memory session even if the server already expired/revoked the token.
-    } finally {
-      clearAuthenticatedState(null)
-    }
+      await revoke
+    } catch { /* The local session is already closed. */ }
   }, [clearAuthenticatedState, client])
 
   if (!open) return null

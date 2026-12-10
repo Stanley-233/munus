@@ -118,7 +118,8 @@ export class MunusClient {
   }
 
   async logout(): Promise<void> {
-    if (!this.accessToken) return
+    const token = this.accessToken
+    if (!token) return
     try {
       await this.requestEmpty('/api/v1/auth/logout', {
         method: 'POST',
@@ -126,7 +127,7 @@ export class MunusClient {
         suppressUnauthorizedCallback: true,
       })
     } finally {
-      this.accessToken = null
+      if (this.accessToken === token) this.accessToken = null
     }
   }
 
@@ -293,14 +294,39 @@ export class MunusClient {
     })
   }
 
+  async instructionContext(workspaceId: string, signal: AbortSignal) {
+    return this.requestJson<{ userId: string; representation: string | null; roleName: string | null;
+      round: { id: string; name: string } | null; canReview: boolean }>(
+      `/api/v1/workspaces/${workspaceId}/instructions/context`, { method: 'GET', authenticated: true, signal })
+  }
+
+  async invokeInstructionTool(workspaceId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal) {
+    const base = `/api/v1/workspaces/${workspaceId}/instructions`
+    const options = { authenticated: true, source: 'agent' as const, signal }
+    if (tool === 'list_instruction') {
+      const query = new URLSearchParams()
+      for (const key of ['query', 'round', 'submitterId', 'mode', 'limit', 'cursor']) {
+        if (args[key] != null) query.set(key, String(args[key]))
+      }
+      if (Array.isArray(args.statuses)) for (const status of args.statuses) query.append('statuses', String(status))
+      return this.requestJson(base + '/search?' + query, { ...options, method: 'GET' })
+    }
+    const { id, includeHistory, ...body } = args
+    if (tool === 'submit_instruction') return this.requestJson(base, { ...options, method: 'POST', body })
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id))
+      throw new Error('请选择有效的指令编号。')
+    if (tool === 'get_instruction')
+      return this.requestJson(`${base}/${id}?includeHistory=${includeHistory === true}`, { ...options, method: 'GET' })
+    if (tool === 'resubmit_instruction' || tool === 'review_instruction') {
+      const operation = tool === 'resubmit_instruction' ? 'revisions' : 'reviews'
+      return this.requestJson(`${base}/${id}/${operation}`, { ...options, method: 'POST', body })
+    }
+    throw new Error('未知的会议工具。')
+  }
+
   private async requestJson<T>(
     url: string,
-    options: {
-      method: string
-      body?: unknown
-      authenticated: boolean
-      suppressUnauthorizedCallback?: boolean
-    },
+    options: RequestOptions,
   ): Promise<T> {
     const response = await this.send(url, options)
     return (await response.json()) as T
@@ -320,20 +346,16 @@ export class MunusClient {
 
   private async send(
     url: string,
-    options: {
-      method: string
-      body?: unknown
-      authenticated: boolean
-      suppressUnauthorizedCallback?: boolean
-    },
+    options: RequestOptions,
   ): Promise<Response> {
     const headers: Record<string, string> = {
       Accept: 'application/json, application/problem+json',
-      'X-Munus-Client': 'ui',
+      'X-Munus-Client': options.source ?? 'ui',
     }
     if (options.body !== undefined) {
       headers['Content-Type'] = 'application/json'
     }
+    const token = this.accessToken
     if (options.authenticated) {
       if (!this.accessToken) {
         this.onUnauthorized?.()
@@ -346,12 +368,13 @@ export class MunusClient {
       method: options.method,
       headers,
       cache: 'no-store',
+      signal: options.signal,
       ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
     })
 
     if (!response.ok) {
       const problem = await tryParseProblem(response)
-      if (response.status === 401 && options.authenticated && !options.suppressUnauthorizedCallback) {
+      if (response.status === 401 && options.authenticated && !options.suppressUnauthorizedCallback && this.accessToken === token) {
         this.accessToken = null
         this.onUnauthorized?.()
       }
@@ -367,13 +390,23 @@ export class MunusClient {
   }
 }
 
+interface RequestOptions {
+  method: string
+  body?: unknown
+  authenticated: boolean
+  suppressUnauthorizedCallback?: boolean
+  source?: 'agent'
+  signal?: AbortSignal
+}
+
 async function tryParseProblem(response: Response): Promise<ProblemDetails | undefined> {
   const contentType = response.headers.get('content-type') ?? ''
   if (!contentType.includes('json')) {
     return undefined
   }
   try {
-    return (await response.json()) as ProblemDetails
+    const problem = await response.json()
+    return typeof problem === 'string' ? { detail: problem } : problem
   } catch {
     return undefined
   }

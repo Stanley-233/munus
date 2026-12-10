@@ -2,6 +2,7 @@ window.__ModuleLoader__.load({
   id: 'munus-workbench-brand',
   factory(require) {
     const { createElement, useSyncExternalStore } = require('react')
+    const { IconUserOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -21,7 +22,7 @@ window.__ModuleLoader__.load({
           ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'munus' }, render))
         }
         const mark = ({ size }) =>
-          createElement('img', { src: '/munus.svg', alt: '', width: size, height: size })
+          createElement('img', { src: '/munus.svg', alt: '', width: size, height: size, draggable: false })
         register('sidebar.brand.mark', mark)
         register('conversation.hero.brand.mark', mark)
         register('sidebar.brand.name', () => 'Munus')
@@ -33,13 +34,11 @@ window.__ModuleLoader__.load({
           return createElement('button', {
             type: 'button',
             className: 'munus-account-action',
+            'data-collapsed': !wide,
             onClick: conference.open,
             title: state ? `会议与账号 · ${state.username}` : '登录 Munus',
             'aria-label': state ? `会议与账号 · ${label}` : '登录 Munus',
-          }, createElement('svg', { width: 17, height: 17, viewBox: '0 0 24 24',
-            fill: 'none', stroke: 'currentColor', strokeWidth: 1.6, 'aria-hidden': true },
-          createElement('circle', { cx: 12, cy: 8, r: 3.5 }),
-          createElement('path', { d: 'M4.5 20a7.5 7.5 0 0 1 15 0', strokeLinecap: 'round' })),
+          }, createElement(IconUserOutlineRegular, { size: 14 }),
           wide && createElement('span', null, label))
         }
         register('sidebar.footer.action', AccountAction)

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AppWebEntry, applyIndexInjections } from '@deepseek-ai/dsh-client-web'
 import type { IndexInjection } from '@deepseek-ai/dsh-host-webserver'
+import { conferenceRpcFetch } from './instructionTools.ts'
 
 interface Deferred<T> {
   readonly promise: Promise<T>
@@ -21,6 +22,7 @@ function createDeferred<T>(): Deferred<T> {
 interface DshWindowGlobals {
   __DSH_TRANSPORT__?: {
     ownsHost?: boolean
+    fetch?: typeof conferenceRpcFetch
   }
   __DSH_BOOT_READY__?: Deferred<void>
   __DSH_BOOT__?: unknown
@@ -107,7 +109,7 @@ export function DshWorkbenchHost() {
 
       const globals = globalThis as DshWindowGlobals
       const gate = createDeferred<void>()
-      globals.__DSH_TRANSPORT__ = { ownsHost: true }
+      globals.__DSH_TRANSPORT__ = { ownsHost: true, fetch: conferenceRpcFetch }
       globals.__DSH_BOOT_READY__ = gate
 
       const entry = new AppWebEntry(container)
@@ -192,7 +194,7 @@ export function DshWorkbenchHost() {
       <div ref={setContainer} className="munus-dsh-mount" data-testid="dsh-mount-root" />
       {!ready && !bootError && (
         <div className="munus-boot" role="status">
-          <img src="/munus.svg" width="40" height="40" alt="" />
+          <img src="/munus.svg" width="40" height="40" alt="" draggable={false} />
           <span>正在打开 Munus 工作台…</span>
         </div>
       )}

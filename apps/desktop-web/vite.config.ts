@@ -366,7 +366,12 @@ function munusDshBridgePlugin(): Plugin {
 
       server.httpServer?.on('upgrade', (req, socket, head) => {
         const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname
-        if (pathname !== '/api/remote.mux') {
+        if (pathname !== '/api/remote.mux' && pathname !== '/api/munus-conference') {
+          return
+        }
+        if (pathname === '/api/munus-conference' && req.headers.origin !== `http://${req.headers.host}` &&
+            req.headers.origin !== `https://${req.headers.host}`) {
+          socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
           return
         }
         void bridge

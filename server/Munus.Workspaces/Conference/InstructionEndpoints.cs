@@ -14,16 +14,30 @@ internal static class InstructionEndpoints
     {
         var group = workspace.MapGroup("/instructions").WithTags("Instructions");
         group.MapGet("", ListAsync);
+        group.MapGet("/search", InstructionSearch.RunAsync);
+        group.MapGet("/context", ContextAsync);
         group.MapPost("", SubmitAsync);
         group.MapGet("/{id:guid}", GetAsync);
         group.MapPost("/{id:guid}/revisions", ResubmitAsync);
         group.MapPost("/{id:guid}/reviews", ReviewAsync).RequireWorkspacePermission(ConferenceEndpoints.Review);
     }
 
-    private static async Task<bool> CanReviewAsync(Guid workspaceId, Guid userId, WorkspaceAccess access, CancellationToken ct)
+    internal static async Task<bool> CanReviewAsync(Guid workspaceId, Guid userId, WorkspaceAccess access, CancellationToken ct)
     {
         var member = await access.FindAsync(workspaceId, userId, ct);
         return member != null && await access.HasPermissionAsync(member, ConferenceEndpoints.Review, ct);
+    }
+
+    private static async Task<IResult> ContextAsync(Guid workspaceId, HttpContext http, WorkspaceAccess access,
+        PlatformDb db, CancellationToken ct)
+    {
+        var userId = http.ActorId();
+        var member = await db.Members.FindAsync([workspaceId, userId], ct);
+        if (member is null) return TypedResults.Forbid();
+        var round = await db.Rounds.Where(r => r.ConferenceId == workspaceId).OrderByDescending(r => r.Number)
+            .Select(r => new { r.Id, r.Name }).FirstOrDefaultAsync(ct);
+        return TypedResults.Ok(new { userId, member.Representation, member.RoleName, round,
+            canReview = await CanReviewAsync(workspaceId, userId, access, ct) });
     }
 
     private static async Task<IResult> ListAsync(Guid workspaceId, string? status, Guid? roundId,
@@ -46,7 +60,7 @@ internal static class InstructionEndpoints
         return TypedResults.Ok(await summaries.ToArrayAsync(ct));
     }
 
-    private static async Task<IResult> GetAsync(Guid workspaceId, Guid id, HttpContext http,
+    private static async Task<IResult> GetAsync(Guid workspaceId, Guid id, bool? includeHistory, HttpContext http,
         WorkspaceAccess access, PlatformDb db, CancellationToken ct)
     {
         var actor = http.ActorId();
@@ -55,7 +69,8 @@ internal static class InstructionEndpoints
             (canReview || x.SubmitterId == actor), ct);
         if (item == null) return TypedResults.NotFound();
         var revisions = await db.InstructionRevisions.Where(x => x.ConferenceId == workspaceId &&
-            x.InstructionId == id && x.Number <= item.RevisionNumber).OrderBy(x => x.Number).ToArrayAsync(ct);
+            x.InstructionId == id && x.Number <= item.RevisionNumber && (includeHistory != false || x.Number == item.RevisionNumber))
+            .OrderBy(x => x.Number).ToArrayAsync(ct);
         var reviews = await db.InstructionReviews.Where(x => x.ConferenceId == workspaceId && x.InstructionId == id &&
                 x.Version <= item.Version && (canReview || !x.IsInternalOnly))
             .OrderBy(x => x.Version).Select(x => new ReviewResponse(x.Id, x.RevisionNumber, x.ReviewerId,

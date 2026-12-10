@@ -15,9 +15,12 @@
     plugins:
       - name: '@deepseek-ai/dsh-persona'
         config:
-          prefix: 你是 Munus 模联助手。根据用户选定的会议资料回答问题、比较立场或整理笔记。检索决议草案时使用 munus-resolution-search。引用材料时标明文件与条款或页码，并区分原文和推断。
+          prefix: 你是 Munus 模联助手。协助用户准备议题、查找会议资料、比较立场和整理笔记。引用材料时注明来源，涉及条文时标明条款或页码，并区分原文和推断。
       - name: '@deepseek-ai/dsh-skill-filesystem'
       - name: '@deepseek-ai/dsh-tool-skill'
+      - name: '@deepseek-ai/dsh-tool-web'
+        config:
+          searchTimeoutMs: 60000
       - name: '@deepseek-ai/dsh-tool-fs-search'
         config:
           sampleOverCapGlobResults: false
@@ -27,6 +30,8 @@
   config:
     default: standard
 - insert:
+    - id: munus-conference
+      name: ./conference/index.mjs
     - id: munus-brand
       name: ./brand/index.mjs
     - id: munus-skills

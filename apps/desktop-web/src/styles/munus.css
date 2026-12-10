@@ -170,7 +170,6 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.munus-account-action,
 .munus-pane-action {
   display: inline-flex;
   align-items: center;
@@ -187,7 +186,34 @@ body {
 }
 
 .munus-account-action {
-  max-width: 12em;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 32px;
+  gap: 8px;
+  padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+  border: 0;
+  border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
+  border-radius: var(--dsw-radius-md);
+  background: transparent;
+  background-clip: padding-box;
+  color: var(--dsw-alias-label-primary);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.munus-account-action[data-collapsed='true'] {
+  width: 36px;
+  height: 36px;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  border-inline: 0;
 }
 
 .munus-account-action svg {
@@ -200,7 +226,12 @@ body {
   overflow: hidden;
 }
 
-.munus-account-action:hover,
+@media (hover: hover) {
+  .munus-account-action:hover {
+    background-color: var(--dsw-alias-interactive-bg-hover);
+  }
+}
+
 .munus-pane-action:hover {
   background: var(--munus-bg-hover);
   color: var(--munus-text-primary);

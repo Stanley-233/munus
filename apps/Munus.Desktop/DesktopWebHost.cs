@@ -111,6 +111,7 @@ internal static class DesktopWebHost
         app.Map("/_dsh/boot", ForwardDshBootAsync);
         app.Map("/plugins/{**path}", ForwardDshHttpAsync);
         app.Map("/api/remote.mux", ForwardDshWebSocketAsync);
+        app.Map("/api/munus-conference", ForwardDshWebSocketAsync);
         app.Map("/api", ForwardDshHttpAsync);
         app.Map("/api/{**path}", ForwardDshHttpAsync);
 
@@ -269,6 +270,12 @@ internal static class DesktopWebHost
     private static async Task ForwardDshWebSocketAsync(
         HttpContext context, DshHostProcess dshHost)
     {
+        if (context.Request.Path == "/api/munus-conference" &&
+            context.Request.Headers.Origin != $"{context.Request.Scheme}://{context.Request.Host}")
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return;
+        }
         if (!context.WebSockets.IsWebSocketRequest)
         {
             context.Response.StatusCode = StatusCodes.Status400BadRequest;
