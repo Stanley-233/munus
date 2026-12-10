@@ -1,13 +1,21 @@
-import { useState } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
+import { createPortal } from 'react-dom'
+import {
+  ArrowRight, ChevronsUpDown, ClipboardCheck, ClipboardList, FileClock, Globe2,
+  LayoutDashboard, Mail, MessageSquare, PanelLeftClose, Plus,
+  Ticket, Timer, UsersRound, type LucideIcon,
+} from 'lucide-react'
 import type { MunusClient } from '../api/munusClient.ts'
-import type {
-  AccountResponse,
-  JoinedWorkspaceResponse,
-  WorkspaceAccessResponse,
-  WorkspaceResponse,
-} from '../api/types.ts'
-import { ManagementDrawer, type ManagementTab } from './ManagementDrawer.tsx'
+import type { AccountResponse, JoinedWorkspaceResponse, WorkspaceAccessResponse, WorkspaceResponse } from '../api/types.ts'
+import { ConferenceManagement, type ManagementTab } from './ConferenceManagement.tsx'
 import { AcceptInvitationModal, CreateWorkspaceModal } from './WorkspaceModals.tsx'
+import { Instructions } from './conference/Instructions.tsx'
+import { Messages } from './conference/Messages.tsx'
+import { Overview, Rounds, Audit } from './conference/Overview.tsx'
+import { useConferenceQuery } from './conference/data.ts'
+import { ReadState } from './conference/QueryState.tsx'
+import { getMeetingLayout, showMeetingContent, subscribeMeetingLayout } from '../dsh/conferenceBridge.ts'
+import '../styles/meeting.css'
 
 interface WorkbenchShellProps {
   onClose: () => void
@@ -25,169 +33,108 @@ interface WorkbenchShellProps {
   onRefreshWorkspaces: (preferredWorkspaceId?: string) => Promise<void>
   onWorkspaceJoined: (workspace: JoinedWorkspaceResponse) => Promise<void>
   onRefreshAccess: () => Promise<void>
-  onLogout: () => Promise<void>
 }
 
-function roleLabel(workspace: WorkspaceResponse): string {
-  if (workspace.isOwner) return '所有者'
-  if (workspace.isPermissionAdministrator) return '权限管理员'
-  return '成员'
-}
+type Page = 'overview' | 'rounds' | 'mine' | 'review' | 'messages' | 'audit' | ManagementTab
+const navigation: { page: Page; label: string; icon: LucideIcon; section: string }[] = [
+  { page: 'overview', label: '会议概览', icon: LayoutDashboard, section: '会议' },
+  { page: 'rounds', label: '会议进程', icon: Timer, section: '会议' },
+  { page: 'mine', label: '我的指令', icon: ClipboardList, section: '信息流' },
+  { page: 'messages', label: '会议消息', icon: Mail, section: '信息流' },
+  { page: 'review', label: '指令批改', icon: ClipboardCheck, section: '信息流' },
+  { page: 'members', label: '成员与用户组', icon: UsersRound, section: '会务' },
+  { page: 'invitations', label: '邀请管理', icon: Ticket, section: '会务' },
+  { page: 'audit', label: '操作日志', icon: FileClock, section: '会务' },
+]
 
-export function WorkbenchShell({
-  onClose,
-  client,
-  user,
-  workspaces,
-  activeWorkspaceId,
-  activeAccess,
-  accessLoading,
-  workspaceBanner,
-  pendingInviteToken,
-  onDismissBanner,
-  onClearPendingInvite,
-  onSelectWorkspace,
-  onRefreshWorkspaces,
-  onWorkspaceJoined,
-  onRefreshAccess,
-  onLogout,
-}: WorkbenchShellProps) {
-  const [drawerTab, setDrawerTab] = useState<ManagementTab | null>(null)
-  const [showCreateModal, setShowCreateModal] = useState(false)
-  const [showAcceptModal, setShowAcceptModal] = useState(false)
-  const [loggingOut, setLoggingOut] = useState(false)
-
-  const activeWorkspace = workspaces.find((ws) => ws.id === activeWorkspaceId) ?? null
-  const canAdminister = Boolean(activeAccess && (activeAccess.isOwner || activeAccess.isPermissionAdministrator))
-  const canManageInvitations = Boolean(
-    activeAccess &&
-      (activeAccess.isOwner ||
-        activeAccess.isPermissionAdministrator ||
-        activeAccess.permissionKeys.includes('workspace.invitations.manage')),
-  )
-
-  const handleWorkspaceCreated = async (workspace: WorkspaceResponse) => {
-    await onRefreshWorkspaces(workspace.id)
+export function WorkbenchShell(props: WorkbenchShellProps) {
+  const { workspaces, activeWorkspaceId, activeAccess, user, client } = props
+  const workspace = workspaces.find(w => w.id === activeWorkspaceId)
+  const [selected, setSelected] = useState<Page>('overview')
+  const layout = useSyncExternalStore(subscribeMeetingLayout, getMeetingLayout)
+  const [modal, setModal] = useState<'create' | 'join' | null>(props.pendingInviteToken ? 'join' : null)
+  const permitted = (key: string) => !!activeAccess?.permissionKeys.includes(key)
+  const manage = !!(activeAccess?.isOwner || activeAccess?.isPermissionAdministrator)
+  const canReview = permitted('conference.instructions.review')
+  const canPublish = permitted('conference.messages.publish')
+  const visible: Record<Page, boolean> = {
+    overview: true, rounds: true, mine: true, messages: true, review: canReview,
+    members: manage, invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
-
-  const handleInvitationAccepted = async (workspace: JoinedWorkspaceResponse) => {
-    await onWorkspaceJoined(workspace)
+  const links = navigation.filter(n => visible[n.page] && workspace)
+  const sections = [...new Set(links.map(n => n.section))]
+  const page = visible[selected] ? selected : 'overview'
+  const role = activeAccess?.isOwner ? '所有者' : activeAccess?.isPermissionAdministrator ? '权限管理员' : '代表'
+  const switchWorkspace = (id: string) => { setSelected('overview'); void props.onSelectWorkspace(id) }
+  const visit = (next: Page | 'chat') => {
+    if (next !== 'chat') setSelected(next)
+    showMeetingContent(next !== 'chat')
   }
-
-  const handleLogoutClick = async () => {
-    setLoggingOut(true)
-    try {
-      await onLogout()
-    } finally {
-      setLoggingOut(false)
-    }
-  }
-
-  return (
-    <aside className="munus-conference-pane" aria-labelledby="munus-conference-title" data-testid="munus-workbench-shell">
-      <header className="munus-pane-header">
-        <h2 id="munus-conference-title" className="munus-card-title">会议工作区</h2>
-        <button type="button" className="munus-icon-btn" aria-label="收起会议面板" onClick={onClose}>×</button>
-      </header>
-      <div className="munus-pane-body">
-        {activeWorkspace && (
-          <section className="munus-pane-section">
-            <label className="munus-field">
-              <span className="munus-field-label">当前会议</span>
-              <select className="munus-input" value={activeWorkspace.id} data-testid="workspace-switcher-trigger"
-                onChange={event => void onSelectWorkspace(event.target.value)}>
-                {workspaces.map(ws => <option key={ws.id} value={ws.id}>{ws.name}</option>)}
-              </select>
-            </label>
-            <p className="munus-muted-text munus-small-text">
-              {accessLoading ? '正在读取会议权限…' : activeAccess ? `${roleLabel(activeWorkspace)} · 在对话中输入 @会议 可引用此会议。` : '会议权限暂不可用。'}
-            </p>
-            {canAdminister && (
-              <>
-                <button type="button" className="munus-pane-action" onClick={() => setDrawerTab('members')} data-testid="nav-members-btn">成员与管理员</button>
-                <button type="button" className="munus-pane-action" onClick={() => setDrawerTab('groups')} data-testid="nav-groups-btn">用户组与权限</button>
-              </>
-            )}
-            {canManageInvitations && (
-              <button type="button" className="munus-pane-action" onClick={() => setDrawerTab('invitations')} data-testid="nav-invitations-btn">邀请管理</button>
-            )}
-          </section>
-        )}
-        {workspaceBanner ? (
-          <div className="munus-strip munus-strip-info" role="status">
-            <span>{workspaceBanner}</span>
-            <button type="button" className="munus-link-inline" onClick={onDismissBanner}>
-              关闭
-            </button>
-          </div>
-        ) : null}
-
-        {pendingInviteToken ? (
-          <div className="munus-strip munus-strip-info" role="status" data-testid="pending-invite-strip">
-            <span>检测到待接受的工作区邀请链接，可立即确认加入工作区。</span>
-            <div className="munus-row-gap">
-              <button
-                type="button"
-                className="munus-btn munus-btn-primary munus-btn-sm"
-                onClick={() => setShowAcceptModal(true)}
-                data-testid="open-pending-invite-btn"
-              >
-                接受此邀请
-              </button>
-              <button
-                type="button"
-                className="munus-link-inline"
-                onClick={onClearPendingInvite}
-                data-testid="dismiss-pending-invite-btn"
-              >
-                忽略
-              </button>
-            </div>
-          </div>
-        ) : null}
-
-        <section className="munus-pane-section">
-          {workspaces.length === 0 && <p className="munus-muted-text" data-testid="empty-workspace-strip">你还没有加入会议工作区。</p>}
-          <button type="button" className="munus-pane-action" onClick={() => setShowAcceptModal(true)} data-testid="open-accept-invitation-btn">通过邀请加入会议</button>
-          {user.isInstanceAdministrator &&
-            <button type="button" className="munus-pane-action" onClick={() => setShowCreateModal(true)} data-testid="open-create-workspace-btn">创建工作区</button>}
-        </section>
+  const closeInvite = () => { setModal(null); props.onClearPendingInvite() }
+  const selector = workspace && <label className="meeting-switch"><Globe2 size={18} />
+    <span className="meeting-switch-name" aria-hidden="true">{workspace.name}</span><select value={workspace.id} aria-label="切换会议" title={workspace.name}
+    data-testid="workspace-switcher-trigger" onChange={e => switchWorkspace(e.target.value)}>
+    {workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}</select><ChevronsUpDown size={14} /></label>
+  return <>
+    {layout.center && createPortal(<div className="meeting-app meeting-rail" data-testid="munus-workbench-shell">
+    <aside className="meeting-sidebar" aria-label="会议导航">
+      <div className="meeting-rail-heading"><strong>会议工作台</strong>
+        <button className="meeting-icon-button" aria-label="收起会议栏" title="收起会议栏" onClick={props.onClose}><PanelLeftClose /></button></div>
+      {selector}
+      <nav><button aria-current={layout.inChat ? 'page' : undefined} onClick={() => visit('chat')}><MessageSquare />AI 对话</button>
+        {!workspace && <button aria-current={layout.content ? 'page' : undefined} onClick={() => visit('overview')}><Globe2 />我的会议</button>}
+        {sections.map(section => {
+        const items = links.filter(n => n.section === section)
+        return items.length > 0 && <section key={section} aria-label={section}><h2>{section}</h2>{items.map(({ page: id, label, icon: Icon }) =>
+          <button key={id} title={label} aria-label={label} aria-current={layout.content && page === id ? 'page' : undefined} onClick={() => visit(id)}><Icon /><span>{label}</span></button>)}</section>
+      })}</nav>
+      <div className="meeting-sidebar-foot">
+        <button title="创建会议" onClick={() => setModal('create')}><Plus /><span>创建会议</span></button>
+        <button title="通过邀请加入" onClick={() => setModal('join')}><Ticket /><span>通过邀请加入</span></button>
       </div>
-      <footer className="munus-pane-footer">
-        <span data-testid="current-user-pill">{user.username}{user.isInstanceAdministrator && ' · 实例管理员'}</span>
-        <button type="button" className="munus-btn munus-btn-ghost munus-btn-sm" disabled={loggingOut}
-          onClick={() => void handleLogoutClick()} data-testid="logout-btn">{loggingOut ? '正在退出…' : '退出登录'}</button>
-      </footer>
-      {drawerTab && activeWorkspace && activeAccess ? (
-        <ManagementDrawer
-          key={activeWorkspace.id}
-          client={client}
-          workspace={activeWorkspace}
-          access={activeAccess}
-          currentUser={user}
-          activeTab={drawerTab}
-          onTabChange={setDrawerTab}
-          onClose={() => setDrawerTab(null)}
-          onAccessChanged={onRefreshAccess}
-        />
-      ) : null}
-
-      {showCreateModal && user.isInstanceAdministrator ? (
-        <CreateWorkspaceModal
-          client={client}
-          onClose={() => setShowCreateModal(false)}
-          onCreated={handleWorkspaceCreated}
-        />
-      ) : null}
-
-      {showAcceptModal ? (
-        <AcceptInvitationModal
-          client={client}
-          initialToken={pendingInviteToken}
-          onClose={() => setShowAcceptModal(false)}
-          onAccepted={handleInvitationAccepted}
-        />
-      ) : null}
     </aside>
-  )
+      <div className="meeting-mobile-nav">{selector}<select aria-label="选择会议栏目" value={layout.content ? page : layout.inChat ? 'chat' : ''} onChange={e => visit(e.target.value as Page | 'chat')}>
+        {!layout.content && !layout.inChat && <option value="" disabled>会议栏目</option>}
+        <option value="chat">AI 对话</option>
+        {!workspace && <option value="overview">我的会议</option>}
+        {sections.map(section => <optgroup key={section} label={section}>
+          {links.filter(n => n.section === section).map(n => <option key={n.page} value={n.page}>{n.label}</option>)}
+        </optgroup>)}</select>
+        <button aria-label="创建会议" title="创建会议" onClick={() => setModal('create')}><Plus /></button>
+        <button aria-label="通过邀请加入" title="通过邀请加入" onClick={() => setModal('join')}><Ticket /></button>
+        <button aria-label="收起会议栏" title="收起会议栏" onClick={props.onClose}><PanelLeftClose /></button></div>
+    </div>, layout.center)}
+    {layout.content && createPortal(<section className="meeting-app meeting-main">
+      <div className="meeting-scroll" key={activeWorkspaceId ?? 'empty'}><div className="meeting-content">
+        {props.workspaceBanner && <div className="meeting-banner" role="status">{props.workspaceBanner}<button onClick={props.onDismissBanner}>关闭</button></div>}
+        {!workspace ? <div className="meeting-onboarding"><Globe2 size={38} strokeWidth={1.3} /><h1>我的会议</h1>
+          <p>创建一场会议，或使用邀请加入已有会议。</p><div><button className="meeting-primary" onClick={() => setModal('create')}><Plus />创建会议</button>
+          <button className="meeting-secondary" onClick={() => setModal('join')}>通过邀请加入<ArrowRight /></button></div></div> :
+          !activeAccess ? (props.accessLoading ? <p role="status">正在读取会议…</p> : <button className="meeting-secondary" onClick={() => void props.onSelectWorkspace(workspace.id)}>重新读取会议权限</button>) :
+          (page === 'members' || page === 'invitations') ?
+            <ConferenceManagement key={page} client={client} workspace={workspace} access={activeAccess}
+              currentUser={user} activeTab={page} onAccessChanged={props.onRefreshAccess} /> :
+          <ConferenceBusiness client={client} workspace={workspace} role={role} user={user} page={page} go={setSelected} canReview={canReview}
+            canPublish={canPublish} canAdvance={permitted('conference.rounds.manage')} />}
+      </div></div>
+    </section>, layout.content)}
+    {modal === 'create' && <CreateWorkspaceModal client={client} onClose={() => setModal(null)} onCreated={async w => {
+      await props.onRefreshWorkspaces(w.id); setSelected('overview')
+    }} />}
+    {modal === 'join' && <AcceptInvitationModal client={client} initialToken={props.pendingInviteToken} onClose={closeInvite} onAccepted={props.onWorkspaceJoined} />}
+  </>
+}
+
+function ConferenceBusiness({ client, workspace, role, user, page, go, canReview, canPublish, canAdvance }: {
+  client: MunusClient; workspace: WorkspaceResponse; role: string; user: AccountResponse; page: Exclude<Page, ManagementTab>
+  go: (page: Page) => void; canReview: boolean; canPublish: boolean; canAdvance: boolean
+}) {
+  const api = useMemo(() => client.conference(workspace.id), [client, workspace.id])
+  const rounds = useConferenceQuery(workspace.id, api.rounds)
+  if (page === 'audit') return <Audit api={api} />
+  if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
+  if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />
+  if (page === 'messages') return <Messages api={api} userId={user.id} rounds={rounds.data} canPublish={canPublish} />
+  if (page === 'mine' || page === 'review') return <Instructions key={page} api={api} rounds={rounds.data} userId={user.id} review={page === 'review'} />
+  return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds.data} review={canReview} canPublish={canPublish} go={go} />
 }

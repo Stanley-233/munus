@@ -13,6 +13,12 @@ internal static class MessageEndpoints
     {
         var messages = workspace.MapGroup("/messages").WithTags("Messages");
         messages.MapGet("", ListAsync);
+        messages.MapGet("/senders", ListSendersAsync);
+        messages.MapGet("/recipients", (Guid workspaceId, PlatformDb db, CancellationToken ct) =>
+            (from m in db.Members join u in db.Users on m.UserId equals u.Id
+             where m.WorkspaceId == workspaceId orderby u.UserName
+             select new { m.UserId, Name = m.Representation == null ? u.UserName : m.Representation + " · " + u.UserName })
+            .ToArrayAsync(ct)).RequireWorkspacePermission(ConferenceEndpoints.Publish);
         messages.MapGet("/{id:guid}", GetAsync);
         messages.MapPost("", PublishAsync).RequireWorkspacePermission(ConferenceEndpoints.Publish);
         messages.MapDelete("/{id:guid}", RevokeAsync).RequireWorkspacePermission(ConferenceEndpoints.Publish);
@@ -23,28 +29,54 @@ internal static class MessageEndpoints
             (x.IsBroadcast || x.SenderId == userId || db.MessageRecipients.Any(r =>
                 r.ConferenceId == workspaceId && r.MessageId == x.Id && r.UserId == userId && r.ReadableAt <= now)));
 
-    private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, HttpContext http,
+    private static async Task<IResult> ListSendersAsync(Guid workspaceId, HttpContext http,
         TimeProvider clock, PlatformDb db, CancellationToken ct)
     {
-        var query = VisibleMessages(workspaceId, http.ActorId(), clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
-        if (roundId != null) query = query.Where(x => x.RoundId == roundId);
-        return TypedResults.Ok(await query.OrderByDescending(x => x.CreatedAt).ThenBy(x => x.Id)
-            .Select(x => new { x.Id, x.RoundId, x.Title, x.SenderId, x.CreatedAt, x.IsBroadcast }).ToArrayAsync(ct));
+        var senderIds = VisibleMessages(workspaceId, http.ActorId(), clock.GetUtcNow().ToUnixTimeMilliseconds(), db)
+            .Select(x => x.SenderId);
+        return TypedResults.Ok(await db.Users.Where(u => senderIds.Contains(u.Id)).OrderBy(u => u.UserName)
+            .Select(u => new { UserId = u.Id, Name = u.UserName }).ToArrayAsync(ct));
+    }
+
+    private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, Guid? senderId, string? audience, string? query,
+        HttpContext http, TimeProvider clock, PlatformDb db, CancellationToken ct)
+    {
+        var messages = VisibleMessages(workspaceId, http.ActorId(), clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
+        if (roundId != null) messages = messages.Where(x => x.RoundId == roundId);
+        if (senderId != null) messages = messages.Where(x => x.SenderId == senderId);
+        if (audience != null)
+        {
+            if (audience is not ("conference" or "recipients")) return TypedResults.BadRequest("Unknown message audience.");
+            messages = messages.Where(x => x.IsBroadcast == (audience == "conference"));
+        }
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var term = query.Trim();
+            if (term.Length > 250) return TypedResults.BadRequest("Search text must be at most 250 characters.");
+            var pattern = "%" + term.Replace("!", "!!").Replace("%", "!%").Replace("_", "!_") + "%";
+            messages = messages.Where(m => EF.Functions.Like(m.Title, pattern, "!") || EF.Functions.Like(m.Content, pattern, "!"));
+        }
+        return TypedResults.Ok(await (from m in messages join u in db.Users on m.SenderId equals u.Id
+            orderby m.CreatedAt descending, m.Id
+            select new { m.Id, m.RoundId, m.Title, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.IsBroadcast }).ToArrayAsync(ct));
     }
 
     private static async Task<IResult> GetAsync(Guid workspaceId, Guid id, HttpContext http,
         TimeProvider clock, PlatformDb db, CancellationToken ct)
     {
         var actor = http.ActorId();
-        var message = await VisibleMessages(workspaceId, actor, clock.GetUtcNow().ToUnixTimeMilliseconds(), db)
-            .SingleOrDefaultAsync(x => x.Id == id, ct);
+        var visible = VisibleMessages(workspaceId, actor, clock.GetUtcNow().ToUnixTimeMilliseconds(), db);
+        var message = await (from m in visible join u in db.Users on m.SenderId equals u.Id
+            where m.Id == id
+            select new { m.Id, m.RoundId, m.Title, m.Content, m.SenderId, SenderName = u.UserName, m.CreatedAt, m.IsBroadcast })
+            .SingleOrDefaultAsync(ct);
         if (message == null) return TypedResults.NotFound();
         var recipients = actor == message.SenderId
             ? await db.MessageRecipients.Where(x => x.ConferenceId == workspaceId && x.MessageId == id)
                 .OrderBy(x => x.UserId).Select(x => new { x.UserId, x.ReadableAt }).ToArrayAsync(ct)
             : null;
         return TypedResults.Ok(new { message.Id, message.RoundId, message.Title, message.Content,
-            message.SenderId, message.CreatedAt, message.IsBroadcast, recipients });
+            message.SenderId, message.SenderName, message.CreatedAt, message.IsBroadcast, recipients });
     }
 
     private static async Task<IResult> PublishAsync(Guid workspaceId, PublishMessageRequest request, HttpContext http,

@@ -1,11 +1,13 @@
+import { useState } from 'react'
 import { DshWorkbenchHost } from './dsh/DshWorkbenchHost.tsx'
 import OnlineWorkspace from './OnlineWorkspace.tsx'
 
 export default function App() {
+  const [surface, setSurface] = useState<'chat' | 'conference' | 'admin'>('chat')
   return (
     <main className="munus-shell">
-      <DshWorkbenchHost />
-      <OnlineWorkspace />
+      <DshWorkbenchHost hidden={surface === 'admin'} />
+      <OnlineWorkspace surface={surface} setSurface={setSurface} />
     </main>
   )
 }

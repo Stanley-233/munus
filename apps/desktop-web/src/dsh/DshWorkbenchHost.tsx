@@ -88,7 +88,7 @@ function cleanupDshGlobalsAndTags(container: HTMLElement | null): void {
   delete document.body.dataset.munusDshMounted
 }
 
-export function DshWorkbenchHost() {
+export function DshWorkbenchHost({ hidden }: { hidden: boolean }) {
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const [bootError, setBootError] = useState<string | null>(null)
   const [ready, setReady] = useState(false)
@@ -190,7 +190,7 @@ export function DshWorkbenchHost() {
   }, [container, attempt])
 
   return (
-    <div className="munus-dsh-stage" data-testid="dsh-workbench-stage">
+    <div className="munus-dsh-stage" hidden={hidden} inert={hidden} data-testid="dsh-workbench-stage">
       <div ref={setContainer} className="munus-dsh-mount" data-testid="dsh-mount-root" />
       {!ready && !bootError && (
         <div className="munus-boot" role="status">

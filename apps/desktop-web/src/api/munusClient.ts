@@ -1,5 +1,6 @@
 import type {
   AccountResponse,
+  AdminDirectory,
   CreatedInvitationResponse,
   GroupResponse,
   HealthResponse,
@@ -13,6 +14,7 @@ import type {
   WorkspaceMemberResponse,
   WorkspaceResponse,
 } from './types.ts'
+import type { AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, MessageUser, Round } from './conference.ts'
 
 export class MunusApiError extends Error {
   readonly status: number
@@ -146,6 +148,28 @@ export class MunusClient {
     })
   }
 
+  getAdminDirectory(signal?: AbortSignal) {
+    return this.requestJson<AdminDirectory>('/api/v1/admin/directory', { method: 'GET', authenticated: true, signal })
+  }
+
+  createAccount(username: string, password: string) {
+    return this.requestJson<AccountResponse>('/api/v1/admin/users', {
+      method: 'POST', authenticated: true, body: { username, password },
+    })
+  }
+
+  createConferenceFor(name: string, ownerId: string) {
+    return this.requestJson<WorkspaceResponse>('/api/v1/admin/workspaces', {
+      method: 'POST', authenticated: true, body: { name, ownerId },
+    })
+  }
+
+  placeUser(userId: string, fromWorkspaceId: string | null, toWorkspaceId: string, successorId: string | null) {
+    return this.requestEmpty(`/api/v1/admin/users/${userId}/placement`, {
+      method: 'POST', authenticated: true, body: { fromWorkspaceId, toWorkspaceId, successorId },
+    })
+  }
+
   async createWorkspace(name: string): Promise<WorkspaceResponse> {
     return this.requestJson<WorkspaceResponse>('/api/v1/workspaces', {
       method: 'POST',
@@ -172,6 +196,12 @@ export class MunusClient {
     return this.requestJson<WorkspaceMemberResponse[]>(`/api/v1/workspaces/${workspaceId}/members`, {
       method: 'GET',
       authenticated: true,
+    })
+  }
+
+  async updateSeat(workspaceId: string, userId: string, representation: string, roleName: string) {
+    await this.requestEmpty(`/api/v1/workspaces/${workspaceId}/members/${userId}/seat`, {
+      method: 'PUT', authenticated: true, body: { representation, roleName },
     })
   }
 
@@ -273,6 +303,7 @@ export class MunusClient {
     workspaceId: string,
     expiresInHours: number,
     groupIds: string[],
+    maxUses = 1,
   ): Promise<CreatedInvitationResponse> {
     return this.requestJson<CreatedInvitationResponse>(
       `/api/v1/workspaces/${workspaceId}/invitations`,
@@ -280,6 +311,7 @@ export class MunusClient {
         method: 'POST',
         body: {
           expiresInHours,
+          maxUses,
           ...(groupIds.length > 0 ? { groupIds } : {}),
         },
         authenticated: true,
@@ -298,6 +330,29 @@ export class MunusClient {
     return this.requestJson<{ userId: string; representation: string | null; roleName: string | null;
       round: { id: string; name: string } | null; canReview: boolean }>(
       `/api/v1/workspaces/${workspaceId}/instructions/context`, { method: 'GET', authenticated: true, signal })
+  }
+
+  conference(workspaceId: string) {
+    const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`
+    const get = <T>(path: string, signal: AbortSignal) => this.requestJson<T>(base + path, { method: 'GET', authenticated: true, signal })
+    const post = (path: string, body: unknown) => this.requestJson(base + path, { method: 'POST', authenticated: true, body })
+    return {
+      rounds: (signal: AbortSignal) => get<Round[]>('/rounds', signal),
+      advance: (previousRoundId: string | null, name?: string) => post('/rounds', { previousRoundId, name }),
+      instructions: (params: URLSearchParams, signal: AbortSignal) => get<InstructionPage>('/instructions/search?' + params, signal),
+      detail: (id: string, signal: AbortSignal) => get<InstructionDetail>(`/instructions/${id}`, signal),
+      submit: (body: { title: string; content: string; roundId: string | null }) => post('/instructions', body),
+      revise: (id: string, body: { expectedVersion: number; title: string; content: string; type: string | null }) => post(`/instructions/${id}/revisions`, body),
+      review: (id: string, body: { expectedVersion: number; decision: string | null; feedback: string; internalNote: string }) => post(`/instructions/${id}/reviews`, body),
+      messages: (signal: AbortSignal, filters?: URLSearchParams) => get<MessageRow[]>('/messages' + (filters?.size ? '?' + filters : ''), signal),
+      messageSenders: (signal: AbortSignal) => get<MessageUser[]>('/messages/senders', signal),
+      message: (id: string, signal: AbortSignal) => get<MessageDetail>(`/messages/${id}`, signal),
+      recipients: (signal: AbortSignal) => get<MessageUser[]>('/messages/recipients', signal),
+      publish: (body: { title: string; content: string; roundId: string | null; audience: string; recipients: { userId: string }[] }) => post('/messages', body),
+      revoke: (id: string) => this.requestEmpty(base + '/messages/' + id, { method: 'DELETE', authenticated: true }),
+      audit: (params: URLSearchParams, signal: AbortSignal) => get<AuditRow[]>('/audit?' + params, signal),
+      auditFilters: (signal: AbortSignal) => get<AuditFilters>('/audit/filters', signal),
+    }
   }
 
   async invokeInstructionTool(workspaceId: string, tool: string, args: Record<string, unknown>, signal: AbortSignal) {
@@ -429,7 +484,7 @@ function buildLocalizedErrorMessage(status: number, problem?: ProblemDetails): s
     return problem?.detail ?? problem?.title ?? '操作与现有状态冲突。'
   }
   if (status === 410) {
-    return '邀请令牌无效、已过期、已被撤销或已被使用。'
+    return '邀请无效、已过期、已撤销或使用次数已用完。'
   }
   if (status === 429) {
     return '请求过于频繁，请稍后再试。'

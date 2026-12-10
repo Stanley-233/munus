@@ -428,6 +428,11 @@ namespace Munus.Persistence.Migrations
                     b.Property<long>("ExpiresAt")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("MaxUses")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(1);
+
                     b.Property<long?>("RedeemedAt")
                         .HasColumnType("INTEGER");
 
@@ -440,6 +445,11 @@ namespace Munus.Persistence.Migrations
                     b.Property<string>("TokenHash")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<int>("UseCount")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasDefaultValue(0);
 
                     b.Property<Guid>("WorkspaceId")
                         .HasColumnType("TEXT");
@@ -561,6 +571,9 @@ namespace Munus.Persistence.Migrations
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("HasLeft")
+                        .HasColumnType("INTEGER");
 
                     b.Property<bool>("IsPermissionAdministrator")
                         .HasColumnType("INTEGER");

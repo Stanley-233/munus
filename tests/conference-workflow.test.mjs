@@ -12,7 +12,8 @@ import { fileURLToPath } from 'node:url'
 // Build Munus.Server before running this file. Each run owns its database and port.
 test('conference workflow through authenticated HTTP endpoints', { timeout: 60_000 }, async t => {
   const dir = await mkdtemp(join(tmpdir(), 'munus-conference-test-'))
-  const dll = fileURLToPath(new URL('../server/Munus.Server/bin/Debug/net10.0/Munus.Server.dll', import.meta.url))
+  const dll = process.env.MUNUS_TEST_SERVER_DLL ??
+    fileURLToPath(new URL('../server/Munus.Server/bin/Debug/net10.0/Munus.Server.dll', import.meta.url))
   const password = crypto.randomUUID()
   const server = spawn('dotnet', [dll, '--urls', 'http://127.0.0.1:0'], {
     cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
@@ -134,8 +135,30 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
   const audit = await request(admin, 'GET', base + '/audit?targetId=' + item.id)
   assert.equal(audit.length, 5)
   assert.equal(audit.find(x => x.relatedId === review.reviewId)?.source, 'agent')
+  assert.equal(audit.find(x => x.relatedId === review.reviewId)?.actorName, chair.user.username)
   assert.ok(!JSON.stringify(audit).includes('Chair eyes only'))
   await request(delegate, 'GET', base + '/audit', undefined, 403)
+  await t.test('audit filters use the full conference history and apply before pagination', async () => {
+    await request(delegate, 'GET', base + '/audit/filters', undefined, 403)
+    await request(delegate, 'GET', base + '/audit?action=instruction.reviewed', undefined, 403)
+    const filters = await request(admin, 'GET', base + '/audit/filters')
+    assert.deepEqual(filters.actors.find(a => a.actorId === alice.user.id), { actorId: alice.user.id, actorName: 'alice' })
+    assert.ok(filters.actions.includes('conference.created'))
+    const otherFilters = await request(admin, 'GET', otherBase + '/audit/filters')
+    assert.ok(!otherFilters.actors.some(a => a.actorId === alice.user.id))
+    assert.ok(!otherFilters.actions.includes('instruction.reviewed'))
+    const byAction = base + '/audit?action=instruction.submitted'
+    const submitted = await request(admin, 'GET', byAction)
+    assert.ok(submitted.every(e => e.action === 'instruction.submitted'))
+    assert.ok(submitted.some(e => e.actorId === bob.user.id))
+    const byAlice = byAction + '&actorId=' + alice.user.id
+    const expected = submitted.filter(e => e.actorId === alice.user.id).map(e => e.id)
+    assert.ok(expected.length > 10)
+    const first = await request(admin, 'GET', byAlice + '&limit=10')
+    const rest = await request(admin, 'GET', byAlice + '&beforeId=' + first.at(-1).id)
+    assert.deepEqual([...first, ...rest].map(e => e.id), expected)
+    assert.deepEqual(await request(admin, 'GET', base + '/audit?action=instruction.reviewed&actorId=' + alice.user.id), [])
+  })
   const decisions = await Promise.all(['approved', 'inProgress'].map(decision =>
     request(admin, 'POST', instructions + '/' + standalone.id + '/reviews',
       { expectedVersion: 1, decision }, [200, 409])))
@@ -145,6 +168,9 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
   await request(admin, 'POST', feedbackPath, { expectedVersion: 2, decision: 'feedbacked', feedback: 'Acknowledged' })
 
   const messages = base + '/messages'
+  await request(delegate, 'GET', messages + '/recipients', undefined, 403)
+  const recipients = await request(admin, 'GET', messages + '/recipients')
+  assert.deepEqual(recipients.find(x => x.userId === alice.user.id), { userId: alice.user.id, name: 'France · alice' })
   const message = { title: 'Cable', content: 'For the delegates', audience: 'recipients',
     recipients: [{ userId: alice.user.id }, { userId: bob.user.id, readableAt: Date.now() + 600_000 }] }
   await request(admin, 'POST', messages, { ...message, roundId: foreign.id }, 400)
@@ -152,17 +178,140 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
   const secret = await request(admin, 'POST', messages, message, 201)
   const messagePath = messages + '/' + secret.id
   assert.equal((await request(delegate, 'GET', messagePath)).content, message.content)
+  assert.equal((await request(delegate, 'GET', messagePath)).senderName, 'chair')
+  assert.deepEqual(await request(delegate, 'GET', messages + '/senders'), [{ userId: chair.user.id, name: 'chair' }])
+  assert.deepEqual(await request(bob.accessToken, 'GET', messages + '/senders'), [])
+  assert.deepEqual(await request(bob.accessToken, 'GET', messages + '?senderId=' + chair.user.id), [])
   assert.equal((await request(bob.accessToken, 'GET', messages)).length, 0)
   await request(bob.accessToken, 'GET', messagePath, undefined, 404)
   await request(admin, 'DELETE', messagePath, undefined, 204)
   await request(delegate, 'GET', messagePath, undefined, 404)
+  assert.deepEqual(await request(delegate, 'GET', messages + '/senders'), [])
   const announcement = await request(admin, 'POST', messages,
     { title: 'Start', content: 'Second round', audience: 'conference', roundId: second.id }, 201)
   assert.equal((await request(bob.accessToken, 'GET', messages))[0].id, announcement.id)
 
+  await t.test('message search combines title or body text with publisher, audience and round within the readable feed', async () => {
+    const publishers = await request(admin, 'POST', base + '/groups',
+      { name: 'Publishers', permissionKeys: ['conference.messages.publish'] }, 201)
+    await request(admin, 'PUT', base + '/groups/' + publishers.id + '/members/' + bob.user.id, undefined, 204)
+    const note = await request(bob.accessToken, 'POST', messages, { title: 'Note', content: 'For Alice：预算 20%_!', roundId: second.id,
+      audience: 'recipients', recipients: [{ userId: alice.user.id }] }, 201)
+    const news = await request(bob.accessToken, 'POST', messages, { title: 'News', content: 'For all', audience: 'conference' }, 201)
+    assert.deepEqual(await request(delegate, 'GET', messages + '/senders'), [
+      { userId: bob.user.id, name: 'bob' }, { userId: chair.user.id, name: 'chair' },
+    ])
+    const byBob = messages + '?senderId=' + bob.user.id
+    assert.deepEqual(new Set((await request(delegate, 'GET', byBob)).map(m => m.id)), new Set([note.id, news.id]))
+    assert.deepEqual((await request(delegate, 'GET', byBob + '&audience=conference')).map(m => [m.id, m.senderName]), [[news.id, 'bob']])
+    assert.deepEqual((await request(delegate, 'GET', byBob + '&audience=recipients&roundId=' + second.id)).map(m => m.id), [note.id])
+    assert.deepEqual(await request(delegate, 'GET', byBob + '&audience=conference&roundId=' + second.id), [])
+    assert.deepEqual(await request(admin, 'GET', byBob + '&audience=recipients'), [])
+    assert.deepEqual((await request(delegate, 'GET', messages + '?query=nEwS')).map(m => m.id), [news.id])
+    const bodySearch = '&query=' + encodeURIComponent('  预算 20%_!  ')
+    assert.deepEqual((await request(delegate, 'GET', byBob + '&audience=recipients' + bodySearch)).map(m => m.id), [note.id])
+    assert.deepEqual(await request(delegate, 'GET', byBob + '&audience=conference' + bodySearch), [])
+    assert.deepEqual(await request(admin, 'GET', byBob + bodySearch), [])
+    assert.deepEqual((await request(delegate, 'GET', messages + '?query=%25')).map(m => m.id), [note.id])
+    assert.deepEqual(await request(delegate, 'GET', messages + '?query=missing'), [])
+    await request(delegate, 'GET', messages + '?query=' + 'a'.repeat(251), undefined, 400)
+    assert.deepEqual(await request(admin, 'GET', otherBase + '/messages/senders'), [])
+    await request(delegate, 'GET', messages + '?audience=unknown', undefined, 400)
+  })
+
   await t.test('DSH exposes and runs tools for the originating conference turn', async () => {
     const { checkDshTools } = await import('./dsh-instruction-tools.mjs')
     await checkDshTools({ dir, url, conference, other, chair, delegate: alice, request })
+  })
+  await t.test('users own their conferences and instance administrators can place members across conferences', async () => {
+    await request(null, 'POST', '/workspaces', { name: 'Anonymous' }, 401)
+    const own = await request(delegate, 'POST', '/workspaces', { name: 'Delegates council', ownerId: chair.user.id }, 201)
+    assert.equal(own.ownerId, alice.user.id)
+    assert.equal(own.isOwner, true)
+    const adminBase = '/admin'
+    const placement = adminBase + '/users/' + alice.user.id + '/placement'
+    for (const [method, route, body] of [
+      ['GET', '/directory'], ['POST', '/users', { username: 'extra', password }],
+      ['POST', '/workspaces', { name: 'Other', ownerId: alice.user.id }],
+      ['POST', '/users/' + alice.user.id + '/placement', { toWorkspaceId: other.id }],
+    ]) {
+      await request(null, method, adminBase + route, body, 401)
+      await request(delegate, method, adminBase + route, body, 403)
+    }
+    const user = await request(admin, 'POST', adminBase + '/users', { username: 'staff', password, isInstanceAdministrator: true }, 201)
+    assert.equal(user.isInstanceAdministrator, false)
+    const created = await request(admin, 'POST', adminBase + '/workspaces', { name: 'New council', ownerId: user.id }, 201)
+    assert.equal(created.ownerId, user.id)
+    assert.equal(created.isOwner, false)
+    await request(admin, 'GET', '/workspaces/' + created.id + '/access', undefined, 403)
+    await request(admin, 'POST', placement, { fromWorkspaceId: own.id, toWorkspaceId: created.id }, 409)
+    await request(admin, 'PUT', base + '/permission-administrators/' + alice.user.id, { enabled: true }, 204)
+    const group = await request(admin, 'POST', base + '/groups', { name: 'Reviewers', permissionKeys: [permissions[0]] }, 201)
+    await request(admin, 'PUT', base + '/groups/' + group.id + '/members/' + alice.user.id, undefined, 204)
+    const oldInvite = await request(delegate, 'POST', base + '/invitations', { maxUses: 2 }, 201)
+    await request(null, 'POST', '/invitations/register', { token: oldInvite.token, username: 'transfer-observer', password }, 201)
+    const move = { fromWorkspaceId: conference.id, toWorkspaceId: other.id }
+    const results = await Promise.all([1, 2].map(() => request(admin, 'POST', placement, move, [204, 409])))
+    assert.deepEqual(results.sort(), [204, 409])
+    await request(delegate, 'GET', path, undefined, 403)
+    const access = await request(delegate, 'GET', otherBase + '/access')
+    assert.equal(access.isPermissionAdministrator, false)
+    assert.deepEqual(access.permissionKeys, [])
+    assert.equal((await request(admin, 'GET', path)).submitterId, alice.user.id)
+    const search = await request(admin, 'GET', instructions + '/search?query=Supplies&submitterId=' + alice.user.id)
+    assert.ok(search.items.some(i => i.id === item.id))
+    const directory = await request(admin, 'GET', adminBase + '/directory')
+    assert.ok(!directory.memberships.some(m => m.userId === alice.user.id && m.workspaceId === conference.id))
+    assert.ok(directory.memberships.some(m => m.userId === alice.user.id && m.workspaceId === own.id))
+    await request(delegate, 'POST', '/invitations/accept', { token: oldInvite.token }, 410)
+    assert.equal((await request(admin, 'GET', base + '/invitations')).find(i => i.id === oldInvite.invitation.id).status, 'revoked')
+    const fresh = await request(admin, 'POST', base + '/invitations', {}, 201)
+    await request(delegate, 'POST', '/invitations/accept', { token: fresh.token })
+    const rejoined = await request(delegate, 'GET', base + '/access')
+    assert.equal(rejoined.isPermissionAdministrator, false)
+    assert.deepEqual(rejoined.permissionKeys, [])
+    await request(admin, 'POST', adminBase + '/users/' + bob.user.id + '/placement', { toWorkspaceId: own.id }, 204)
+    await request(admin, 'POST', placement, { fromWorkspaceId: own.id, toWorkspaceId: other.id, successorId: bob.user.id }, 204)
+    assert.equal((await request(bob.accessToken, 'GET', '/workspaces/' + own.id)).isOwner, true)
+    await request(delegate, 'GET', '/workspaces/' + own.id, undefined, 403)
+  })
+  await t.test('shared invitations consume one use per successful admission and stop at the limit', async () => {
+    const workspace = await request(admin, 'POST', '/workspaces', { name: 'Shared invites' }, 201)
+    const path = '/workspaces/' + workspace.id
+    const invitations = path + '/invitations'
+    const group = await request(admin, 'POST', path + '/groups', { name: 'Observers', permissionKeys: [] }, 201)
+    await request(admin, 'POST', invitations, { maxUses: 0 }, 400)
+    const shared = await request(admin, 'POST', invitations, { maxUses: 2, groupIds: [group.id] }, 201)
+    const token = { token: shared.token }
+    const progress = async id => {
+      const row = (await request(admin, 'GET', invitations)).find(i => i.id === id)
+      return [row.useCount, row.maxUses, row.status]
+    }
+    assert.deepEqual(await progress(shared.invitation.id), [0, 2, 'pending'])
+    await request(null, 'POST', '/invitations/register', { ...token, username: 'alice', password }, 400)
+    await request(null, 'POST', '/invitations/register', { ...token, username: 'invite-observer', password }, 201)
+    await request(admin, 'POST', '/invitations/accept', token, 409)
+    assert.deepEqual(await progress(shared.invitation.id), [1, 2, 'pending'])
+    const contenders = [alice, bob]
+    const results = await Promise.all(contenders.map(s => request(s.accessToken, 'POST', '/invitations/accept', token, [200, 410])))
+    assert.deepEqual([...results].sort(), [200, 410])
+    assert.deepEqual(await progress(shared.invitation.id), [2, 2, 'redeemed'])
+    const winner = contenders[results.indexOf(200)]
+    const other = contenders[results.indexOf(410)]
+    const members = (await request(admin, 'GET', path + '/groups'))[0].userIds
+    assert.equal(members.length, 2)
+    assert.ok(members.includes(winner.user.id))
+    const membership = path + '/groups/' + group.id + '/members/' + winner.user.id
+    await request(winner.accessToken, 'DELETE', membership, undefined, 403)
+    await request(admin, 'DELETE', membership, undefined, 204)
+    assert.equal((await request(admin, 'GET', path + '/groups'))[0].userIds.includes(winner.user.id), false)
+    await request(admin, 'PUT', membership, undefined, 204)
+    assert.equal((await request(admin, 'GET', path + '/groups'))[0].userIds.length, 2)
+    const revoked = await request(admin, 'POST', invitations, { maxUses: 3 }, 201)
+    await request(other.accessToken, 'POST', '/invitations/accept', { token: revoked.token })
+    await request(admin, 'DELETE', invitations + '/' + revoked.invitation.id, undefined, 204)
+    await request(admin, 'POST', '/invitations/accept', { token: revoked.token }, 410)
+    assert.deepEqual(await progress(revoked.invitation.id), [1, 3, 'revoked'])
   })
   // A refused audit insert must roll back the review as well.
   const db = new DatabaseSync(join(dir, 'munus.db'))

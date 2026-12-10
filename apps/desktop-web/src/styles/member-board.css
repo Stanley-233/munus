@@ -1,0 +1,60 @@
+.roster { container: roster / inline-size; }
+.roster-board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 44px); }
+.roster-board > section { min-width: 0; }
+.roster-heading, .roster-person-name, .roster-actions, .roster-group header,
+.roster-group-people, .roster-group-people li, .roster-back, .roster-bundle { display: flex; align-items: center; }
+.roster-heading { justify-content: space-between; min-height: 38px; margin-bottom: 10px; border-bottom: 1px solid var(--munus-border); }
+.roster-heading h2, .roster-editor-section h2 { font-size: 16px; font-weight: 600; margin: 0; }
+.roster-heading h2 span { margin-inline-start: 4px; color: var(--munus-text-secondary); font-size: 13px; font-weight: 450; font-variant-numeric: tabular-nums; }
+.roster-tools { gap: 6px; margin-bottom: 8px; }
+.roster-tools .meeting-search { flex: 1 1 160px; min-width: 0; }
+.roster-tools .meeting-search:focus-within { outline: 2px solid var(--munus-accent); outline-offset: 1px; }
+.roster-tools .meeting-search input { width: 100%; min-width: 0; outline: none; color: var(--munus-text-primary); }
+.roster-tools .meeting-search svg { flex: none; }
+.roster-tools select { max-width: min(100%, 10em); text-overflow: ellipsis; }
+.roster-tools :is(input, select) { font-size: 13px; }
+.roster :is(ul, p), .roster-editor-section p { margin: 0; }
+.roster ul { list-style: none; padding: 0; }
+.roster-people > li { display: flex; gap: 7px; align-items: center; min-height: 58px; padding: 9px 2px; border-bottom: 1px solid var(--munus-border); }
+.roster-people > li[draggable=true] { cursor: grab; }
+.roster-people > li[draggable=true]:active { cursor: grabbing; }
+.roster-people > li:hover { background: var(--munus-bg-subtle); }
+.roster-grip { flex: none; color: var(--munus-text-secondary); }
+.roster-person, .roster-group header > div:first-of-type { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.roster-person-name { flex-wrap: wrap; gap: 4px 6px; }
+.roster-person-name strong, .roster-group h3, .roster-bundle strong, .roster-permission strong { font-weight: 550; }
+.roster-person-name small { background: var(--munus-bg-active); border-radius: 4px; padding: 0 4px; }
+.roster-person :is(p,small), .roster-group small { font-size: 12px; color: var(--munus-text-secondary); }
+.roster-actions { gap: 1px; }
+.roster-actions .meeting-icon-button { width: 28px; height: 30px; }
+.roster .roster-danger:hover { color: var(--munus-danger); background: var(--munus-danger-soft); }
+.roster .roster-help { margin: 0 0 12px; font-size: 13px; color: var(--munus-text-secondary); }
+.roster-groups { display: grid; gap: 10px; }
+.roster-group { padding: 12px 14px; border: 1px solid var(--munus-border-strong); border-radius: 9px; background: var(--munus-bg-subtle); }
+.roster-group.is-over { background: var(--munus-accent-soft); border-color: var(--munus-accent); outline: 1px solid var(--munus-accent); }
+.roster-group header { gap: 8px; }
+.roster-group header > svg { align-self: start; flex: none; margin-top: 3px; color: var(--munus-text-secondary); }
+.roster-group h3 { margin: 0; font-size: 15px; line-height: 1.45; }
+.roster .roster-drop-empty, .roster .roster-group-people { margin-top: 10px; }
+.roster .roster-drop-empty { text-align: center; padding: 7px; border: 1px dashed var(--munus-border-strong); border-radius: 6px; font-size: 12px; color: var(--munus-text-secondary); }
+.roster-group-people { flex-wrap: wrap; gap: 5px; max-height: 11rem; overflow-y: auto; }
+.roster-group-people li { background: var(--munus-bg-base); border: 1px solid var(--munus-border); border-radius: 5px; padding-inline-start: 7px; max-width: 100%; font-size: 12px; }
+.roster-group-people li span { overflow-wrap: anywhere; min-width: 0; }
+.roster-group-people button { width: 24px; height: 24px; flex: none; }
+.roster-group-people button svg { width: 12px; }
+.roster .roster-empty { padding: 18px 0; color: var(--munus-text-secondary); font-size: 13px; }
+.roster-empty button { margin-inline-start: 8px; color: var(--munus-accent); }
+.roster-editor { max-width: 680px; }
+.roster-back { gap: 6px; color: var(--munus-text-secondary); margin-bottom: 12px; padding: 2px 0; }
+.roster-editor .meeting-title { margin-bottom: 22px; }
+.roster-editor .meeting-form { gap: 22px; }
+.roster-editor-section h2 { margin-bottom: 6px; }
+.roster-bundle { justify-content: space-between; gap: 12px; padding-block: 8px; }
+.roster-bundle p, .roster-permission small { color: var(--munus-text-secondary); font-size: 13px; }
+.roster-bundle button { flex: none; }
+.roster-editor .roster-permission { display: flex; align-items: start; gap: 10px; border-top: 1px solid var(--munus-border); padding: 10px 0; cursor: pointer; }
+.roster-permission input { margin: 4px 0 0; accent-color: var(--munus-accent); }
+.roster-permission small { display: block; overflow-wrap: anywhere; }
+@container roster (max-width: 605px) {
+  .roster-board { grid-template-columns: 1fr; gap: 24px; }
+}

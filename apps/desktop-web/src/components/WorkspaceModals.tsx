@@ -1,5 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import { formatApiError, type MunusClient } from '../api/munusClient.ts'
+import { MeetingDialog } from './conference/MeetingDialog.tsx'
 import type { JoinedWorkspaceResponse, WorkspaceResponse } from '../api/types.ts'
 
 interface CreateWorkspaceModalProps {
@@ -13,19 +14,11 @@ export function CreateWorkspaceModal({ client, onClose, onCreated }: CreateWorks
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const trimmed = name.trim()
     if (trimmed.length < 1 || trimmed.length > 100) {
-      setError('工作区名称需为 1–100 个字符。')
+      setError('会议名称需为 1–100 个字符。')
       return
     }
     setSubmitting(true)
@@ -35,30 +28,14 @@ export function CreateWorkspaceModal({ client, onClose, onCreated }: CreateWorks
       await onCreated(workspace)
       onClose()
     } catch (err) {
-      setError(formatApiError(err, '创建工作区失败。'))
+      setError(formatApiError(err, '创建会议失败。'))
     } finally {
       setSubmitting(false)
     }
   }
 
   return (
-    <div className="munus-modal-backdrop" role="presentation" onClick={onClose}>
-      <section
-        className="munus-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="munus-create-ws-title"
-        onClick={(e) => e.stopPropagation()}
-        data-testid="create-workspace-modal"
-      >
-        <header className="munus-modal-header">
-          <h2 id="munus-create-ws-title" className="munus-card-title">
-            创建工作区
-          </h2>
-          <button type="button" className="munus-icon-btn" onClick={onClose} aria-label="关闭">
-            ×
-          </button>
-        </header>
+    <MeetingDialog title="创建会议" busy={submitting} onClose={onClose} testId="create-workspace-modal">
 
         <form className="munus-form" onSubmit={(e) => void handleSubmit(e)}>
           {error ? (
@@ -68,11 +45,12 @@ export function CreateWorkspaceModal({ client, onClose, onCreated }: CreateWorks
           ) : null}
 
           <label className="munus-field">
-            <span className="munus-field-label">工作区名称</span>
+            <span className="munus-field-label">会议名称</span>
             <input
               type="text"
               className="munus-input"
-              placeholder="例如：2026 安理会主席团"
+              placeholder="例如：冬季模拟联合国大会"
+              maxLength={100}
               value={name}
               onChange={(e) => setName(e.target.value)}
               disabled={submitting}
@@ -95,8 +73,7 @@ export function CreateWorkspaceModal({ client, onClose, onCreated }: CreateWorks
             </button>
           </div>
         </form>
-      </section>
-    </div>
+    </MeetingDialog>
   )
 }
 
@@ -117,19 +94,11 @@ export function AcceptInvitationModal({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [onClose])
-
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const trimmed = token.trim()
     if (!trimmed) {
-      setError('请输入工作区邀请令牌。')
+      setError('请输入会议邀请令牌。')
       return
     }
     setSubmitting(true)
@@ -146,23 +115,7 @@ export function AcceptInvitationModal({
   }
 
   return (
-    <div className="munus-modal-backdrop" role="presentation" onClick={onClose}>
-      <section
-        className="munus-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="munus-accept-invite-title"
-        onClick={(e) => e.stopPropagation()}
-        data-testid="accept-invitation-modal"
-      >
-        <header className="munus-modal-header">
-          <h2 id="munus-accept-invite-title" className="munus-card-title">
-            接受工作区邀请
-          </h2>
-          <button type="button" className="munus-icon-btn" onClick={onClose} aria-label="关闭">
-            ×
-          </button>
-        </header>
+    <MeetingDialog title="通过邀请加入会议" busy={submitting} onClose={onClose} testId="accept-invitation-modal">
 
         <form className="munus-form" onSubmit={(e) => void handleSubmit(e)}>
           {error ? (
@@ -176,7 +129,7 @@ export function AcceptInvitationModal({
             <input
               type="text"
               className="munus-input munus-input-mono"
-              placeholder="粘贴来自工作区管理员的邀请令牌"
+              placeholder="粘贴会议管理员提供的邀请令牌"
               value={token}
               onChange={(e) => setToken(e.target.value)}
               disabled={submitting}
@@ -195,11 +148,10 @@ export function AcceptInvitationModal({
               disabled={submitting}
               data-testid="accept-invite-submit"
             >
-              {submitting ? '加入中...' : '加入工作区'}
+              {submitting ? '加入中...' : '加入会议'}
             </button>
           </div>
         </form>
-      </section>
-    </div>
+    </MeetingDialog>
   )
 }

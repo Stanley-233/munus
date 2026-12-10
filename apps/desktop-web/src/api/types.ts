@@ -27,6 +27,8 @@ export interface WorkspaceAccessResponse {
 export interface WorkspaceMemberResponse {
   userId: string
   username: string
+  representation: string | null
+  roleName: string | null
   isOwner: boolean
   isPermissionAdministrator: boolean
 }
@@ -61,6 +63,8 @@ export type InvitationStatus = 'pending' | 'redeemed' | 'revoked' | 'expired'
 
 export interface InvitationResponse {
   id: string
+  maxUses: number
+  useCount: number
   createdBy: string
   expiresAt: string
   groupIds: string[]
@@ -93,4 +97,9 @@ export interface ProblemDetails {
   status?: number
   code?: string
   errors?: Record<string, string[]>
+}
+export interface AdminDirectory {
+  users: AccountResponse[]
+  workspaces: { id: string; name: string; ownerId: string }[]
+  memberships: { userId: string; workspaceId: string }[]
 }

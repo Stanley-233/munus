@@ -42,7 +42,7 @@ internal static class InstructionSearch
                    join r in db.InstructionRevisions
                        on new { i.ConferenceId, InstructionId = i.Id, Number = i.RevisionNumber }
                        equals new { r.ConferenceId, r.InstructionId, r.Number }
-                   join m in db.Members on new { WorkspaceId = i.ConferenceId, UserId = i.SubmitterId }
+                   join m in db.Members.IgnoreQueryFilters() on new { WorkspaceId = i.ConferenceId, UserId = i.SubmitterId }
                        equals new { m.WorkspaceId, m.UserId }
                    join u in db.Users on m.UserId equals u.Id
                    join round in db.Rounds on new { i.ConferenceId, i.RoundId }

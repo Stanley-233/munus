@@ -23,6 +23,21 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
     public DbSet<MessageRecipient> MessageRecipients => Set<MessageRecipient>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
 
+    public async Task AdmitMemberAsync(Guid workspaceId, Guid userId, CancellationToken ct)
+    {
+        var prior = await Members.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(m => m.WorkspaceId == workspaceId && m.UserId == userId, ct);
+        if (prior is null)
+            Members.Add(new WorkspaceMember(workspaceId, userId));
+        else if (prior.HasLeft)
+        {
+            prior.HasLeft = false;
+            prior.Representation = null;
+            prior.RoleName = null;
+            prior.IsPermissionAdministrator = false;
+        }
+    }
+
     protected override void OnModelCreating(ModelBuilder builder)
     {
         base.OnModelCreating(builder);
@@ -38,6 +53,7 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
         builder.Entity<WorkspaceMember>(entity =>
         {
             entity.HasKey(member => new { member.WorkspaceId, member.UserId });
+            entity.HasQueryFilter(member => !member.HasLeft);
             entity.HasOne<Workspace>().WithMany().HasForeignKey(member => member.WorkspaceId);
             entity.HasOne<Account>().WithMany().HasForeignKey(member => member.UserId);
         });
@@ -63,6 +79,8 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
         });
         builder.Entity<Invitation>(entity =>
         {
+            entity.Property(invitation => invitation.MaxUses).HasDefaultValue(1);
+            entity.Property(invitation => invitation.UseCount).HasDefaultValue(0);
             entity.HasIndex(invitation => invitation.TokenHash).IsUnique();
             entity.HasOne<Workspace>().WithMany().HasForeignKey(invitation => invitation.WorkspaceId);
             entity.HasOne<Account>().WithMany().HasForeignKey(invitation => invitation.CreatedBy)
@@ -86,6 +104,7 @@ public sealed record Session(string TokenHash, Guid UserId, long ExpiresAt);
 public sealed record Workspace(Guid Id, string Name, Guid OwnerId);
 public sealed record WorkspaceMember(Guid WorkspaceId, Guid UserId)
 {
+    public bool HasLeft { get; set; }
     public bool IsPermissionAdministrator { get; set; }
     public string? Representation { get; set; }
     public string? RoleName { get; set; }
@@ -102,6 +121,8 @@ public sealed record GroupPermission(Guid WorkspaceId, Guid GroupId, string Key)
 
 public sealed record Invitation(Guid Id, Guid WorkspaceId, string TokenHash, Guid CreatedBy, long ExpiresAt)
 {
+    public int MaxUses { get; init; } = 1;
+    public int UseCount { get; set; }
     public long? RevokedAt { get; set; }
     public long? RedeemedAt { get; set; }
     public Guid? RedeemedBy { get; set; }

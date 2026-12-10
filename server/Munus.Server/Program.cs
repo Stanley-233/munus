@@ -49,6 +49,7 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/api/health", () => TypedResults.Ok(new HealthResponse("ok")));
 
 var api = app.MapGroup("/api/v1");
+api.MapInstanceAdminEndpoints();
 api.MapIdentityEndpoints();
 api.MapInvitationRedemptionEndpoints();
 

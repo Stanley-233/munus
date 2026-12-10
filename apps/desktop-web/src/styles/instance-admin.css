@@ -1,0 +1,110 @@
+.munus-sidebar-account-actions {
+  display: grid;
+  width: 100%;
+  min-width: 0;
+}
+
+.munus-admin {
+  width: 100%;
+  overflow: auto;
+  color: var(--munus-text-primary);
+  background: var(--munus-bg-base);
+}
+
+.munus-admin-top {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 14px clamp(18px, 4vw, 64px);
+  border-bottom: 1px solid var(--munus-border);
+  background: var(--munus-bg-sidebar);
+}
+
+.munus-admin-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font: 600 18px var(--munus-font-brand);
+}
+
+.munus-admin-top h1 {
+  margin: 0;
+  padding-inline-start: 18px;
+  border-inline-start: 1px solid var(--munus-border-strong);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.munus-admin-operator {
+  min-width: 0;
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--munus-text-secondary);
+  font-size: 14px;
+}
+
+.munus-admin-body {
+  width: min(1040px, calc(100% - 48px));
+  margin: 32px auto;
+}
+
+.munus-admin-body nav, .munus-admin-heading, .munus-admin-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.munus-admin-body nav { border-bottom: 1px solid var(--munus-border); gap: 24px; }
+.munus-admin-body nav button {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 10px 2px;
+  background: transparent;
+  color: var(--munus-text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.munus-admin-body nav button[aria-current], .munus-admin-body nav button:hover { color: var(--munus-text-primary); }
+.munus-admin-body nav button[aria-current] { border-bottom-color: currentColor; font-weight: 600; }
+.munus-admin-body nav span { margin-left: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.munus-admin-heading { justify-content: space-between; margin: 30px 0 18px; }
+.munus-admin-heading h2 { margin: 0; font-size: 24px; }
+.munus-admin-tools { flex-wrap: wrap; margin-bottom: 18px; }
+.munus-admin-tools input, .munus-admin-tools select { width: min(220px, 100%); }
+.munus-admin-tools button { margin-inline-start: auto; }
+.munus-admin-table { overflow-x: auto; }
+.munus-admin-table table { border-collapse: collapse; width: 100%; font-size: 14px; }
+.munus-admin-table th, .munus-admin-table td {
+  padding: 14px 12px;
+  border-bottom: 1px solid var(--munus-border);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.munus-admin-table thead { color: var(--munus-text-secondary); background: var(--munus-bg-subtle); }
+.munus-admin-table thead th { font-size: 13px; font-weight: 500; }
+.munus-admin-table tr > :last-child { text-align: end; white-space: nowrap; }
+.munus-admin-empty { padding: 24px; text-align: center; color: var(--munus-text-secondary); }
+.munus-admin-dialog {
+  box-sizing: border-box;
+  width: min(420px, calc(100% - 32px));
+  max-height: 90dvh;
+  padding: 24px;
+  border: 1px solid var(--munus-border);
+  border-radius: 12px;
+  color: var(--munus-text-primary);
+  background: var(--munus-bg-layer);
+}
+.munus-admin-dialog::backdrop { background: var(--munus-bg-mask); }
+.munus-admin-dialog h2 { margin: 0 0 20px; font-size: 19px; overflow-wrap: anywhere; }
+.munus-admin-dialog p { margin: 0; font-size: 14px; }
+
+@media (max-width: 560px) {
+  .munus-admin-body { width: calc(100% - 32px); margin-block: 16px; }
+  .munus-admin-top { gap: 10px; }
+  .munus-admin-operator { display: none; }
+  .munus-admin-top > button { margin-inline-start: auto; }
+  .munus-admin-tools input, .munus-admin-tools select { flex: 1 1 140px; min-width: 0; }
+  .munus-admin-table th, .munus-admin-table td { padding: 12px 6px; }
+}

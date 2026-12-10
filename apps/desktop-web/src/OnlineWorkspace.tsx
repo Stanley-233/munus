@@ -9,7 +9,8 @@ import type {
 } from './api/types.ts'
 import { AuthScreen } from './components/AuthScreen.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
-import { accountEvent, publishConference } from './dsh/conferenceBridge.ts'
+import { accountEvent, adminEvent, conferenceEvent, getMeetingLayout, logoutEvent, publishConference, showMeetingContent } from './dsh/conferenceBridge.ts'
+import { InstanceAdmin } from './components/InstanceAdmin.tsx'
 import { bindInstructionTools } from './dsh/instructionTools.ts'
 
 function readInviteTokenFromLocation(): string {
@@ -28,11 +29,12 @@ function clearInviteQueryParam(): void {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-function OnlineWorkspace() {
+type Surface = 'chat' | 'conference' | 'admin'
+function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface: (next: Surface) => void }) {
   const client = useMemo(() => new MunusClient(), [])
   const [pendingInviteToken, setPendingInviteToken] = useState<string>(() => readInviteTokenFromLocation())
-  const [open, setOpen] = useState(() => Boolean(pendingInviteToken) ||
-    new URLSearchParams(window.location.search).get('view') === 'conference')
+  const [requestedConference, setRequestedConference] = useState(() => new URLSearchParams(window.location.search).get('view') === 'conference')
+  const [authOpen, setAuthOpen] = useState(() => Boolean(pendingInviteToken) || requestedConference)
   const [expiresAt, setExpiresAt] = useState<string | null>(null)
   const accessRequest = useRef(0)
 
@@ -49,7 +51,9 @@ function OnlineWorkspace() {
     (notice: string | null) => {
       client.setSession(null)
       accessRequest.current++
-      setOpen(false)
+      setAuthOpen(false)
+      if (getMeetingLayout().content) showMeetingContent(false)
+      setSurface('chat')
       setExpiresAt(null)
       setUser(null)
       setWorkspaces([])
@@ -59,14 +63,14 @@ function OnlineWorkspace() {
       setWorkspaceBanner(null)
       setSessionNotice(notice)
     },
-    [client],
+    [client, setSurface],
   )
 
   useEffect(() => {
     clearInviteQueryParam()
-    const toggle = () => setOpen(value => !value)
-    window.addEventListener(accountEvent, toggle)
-    return () => window.removeEventListener(accountEvent, toggle)
+    const login = () => setAuthOpen(true)
+    window.addEventListener(accountEvent, login)
+    return () => window.removeEventListener(accountEvent, login)
   }, [])
 
   useEffect(() => {
@@ -84,6 +88,7 @@ function OnlineWorkspace() {
   useLayoutEffect(() => {
     publishConference(user ? {
       username: user.username,
+      isInstanceAdministrator: user.isInstanceAdministrator,
       workspace: workspace && activeAccess ? {
         id: workspace.id, name: workspace.name,
         role: activeAccess.isOwner ? '所有者' : activeAccess.isPermissionAdministrator ? '权限管理员' : '成员',
@@ -139,29 +144,27 @@ function OnlineWorkspace() {
     async (session: SessionResponse, source: 'login' | 'register') => {
       client.setSession(session.accessToken)
       setSessionNotice(null)
-      setWorkspaceBanner(
-        source === 'register'
-          ? '账号注册成功，已进入工作台。可随时通过邀请加入一个或多个工作区。'
-          : null,
-      )
+      setWorkspaceBanner(null)
       try {
         await loadWorkspaceContext()
         setUser(session.user)
         setExpiresAt(session.expiresAt)
-        setOpen(Boolean(pendingInviteToken) || source === 'register')
+        setAuthOpen(false)
+        if (pendingInviteToken || requestedConference || source === 'register') setSurface('conference')
+        setRequestedConference(false)
       } catch (err) {
         client.setSession(null)
         throw err
       }
     },
-    [client, loadWorkspaceContext, pendingInviteToken],
+    [client, loadWorkspaceContext, pendingInviteToken, requestedConference, setSurface],
   )
 
   const handleWorkspaceJoined = useCallback(
     async (workspace: JoinedWorkspaceResponse) => {
       setPendingInviteToken('')
       await loadWorkspaceContext(workspace.id)
-      setWorkspaceBanner(`已加入工作区「${workspace.name}」。`)
+      setWorkspaceBanner(null)
     },
     [loadWorkspaceContext],
   )
@@ -192,19 +195,46 @@ function OnlineWorkspace() {
     [activeWorkspaceId, loadWorkspaceContext],
   )
 
-  const handleLogout = useCallback(async () => {
-    const revoke = client.logout()
-    clearAuthenticatedState(null)
-    try {
-      await revoke
-    } catch { /* The local session is already closed. */ }
-  }, [clearAuthenticatedState, client])
+  useEffect(() => {
+    if (!user) return
+    const meeting = () => {
+      setSurface('conference')
+      void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。')))
+    }
+    const admin = () => setSurface('admin')
+    const logout = () => {
+      const revoke = client.logout()
+      clearAuthenticatedState(null)
+      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button.munus-account-action')?.focus())
+      void revoke.catch(() => { /* The local session is already closed. */ })
+    }
+    window.addEventListener(logoutEvent, logout)
+    window.addEventListener(conferenceEvent, meeting)
+    if (user.isInstanceAdministrator) window.addEventListener(adminEvent, admin)
+    return () => {
+      window.removeEventListener(logoutEvent, logout)
+      window.removeEventListener(conferenceEvent, meeting)
+      window.removeEventListener(adminEvent, admin)
+    }
+  }, [user, setSurface, handleRefreshWorkspaces, client, clearAuthenticatedState])
 
-  if (!open) return null
+  const back = (label: string) => {
+    setSurface('chat')
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus())
+  }
+  if (surface === 'admin' && user?.isInstanceAdministrator) {
+    return <InstanceAdmin client={client} user={user} onBack={() => {
+      back('系统管理')
+      void handleRefreshWorkspaces().catch(err => {
+        setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))
+      })
+    }} />
+  }
   if (!user) {
+    if (!authOpen) return null
     return (
       <AuthScreen
-        onClose={() => setOpen(false)}
+        onClose={() => { setRequestedConference(false); setAuthOpen(false) }}
         client={client}
         sessionNotice={sessionNotice}
         pendingInviteToken={pendingInviteToken}
@@ -213,10 +243,14 @@ function OnlineWorkspace() {
       />
     )
   }
+  if (surface !== 'conference') return null
 
   return (
     <WorkbenchShell
-      onClose={() => setOpen(false)}
+      onClose={() => {
+        if (getMeetingLayout().content) showMeetingContent(false)
+        back('会议工作台')
+      }}
       client={client}
       user={user}
       workspaces={workspaces}
@@ -231,7 +265,6 @@ function OnlineWorkspace() {
       onRefreshWorkspaces={handleRefreshWorkspaces}
       onWorkspaceJoined={handleWorkspaceJoined}
       onRefreshAccess={handleRefreshWorkspaces}
-      onLogout={handleLogout}
     />
   )
 }

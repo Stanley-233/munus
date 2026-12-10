@@ -15,8 +15,8 @@ public static class WorkspaceEndpoints
     public static void MapWorkspaceCollectionEndpoints(this RouteGroupBuilder workspaces)
     {
         workspaces.MapGet("", ListWorkspacesAsync).RequireAuthorization().WithTags("Workspaces").Produces(401);
-        workspaces.MapPost("", CreateWorkspaceAsync).RequireAuthorization(IdentityModule.InstanceAdministrator)
-            .WithTags("Workspaces").Produces<WorkspaceResponse>(201).ProducesValidationProblem().Produces(401).Produces(403);
+        workspaces.MapPost("", CreateWorkspaceAsync).RequireAuthorization()
+            .WithTags("Workspaces").Produces<WorkspaceResponse>(201).ProducesValidationProblem().Produces(401);
     }
 
     public static void MapWorkspaceMemberEndpoints(this RouteGroupBuilder workspace)
@@ -41,20 +41,24 @@ public static class WorkspaceEndpoints
 
     private static async Task<IResult> CreateWorkspaceAsync(
         CreateWorkspaceRequest request, ClaimsPrincipal user, PlatformDb db, ConferenceAudit audit, CancellationToken ct)
+        => await CreateForOwnerAsync(request.Name, user.UserId(), user.UserId(), db, audit, ct);
+
+    internal static async Task<IResult> CreateForOwnerAsync(string? requestedName, Guid ownerId, Guid actorId,
+        PlatformDb db, ConferenceAudit audit, CancellationToken ct)
     {
-        var name = request.Name?.Trim();
+        var name = requestedName?.Trim();
         if (name is null || name.Length is < 1 or > 100)
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]> { ["name"] = ["Use 1–100 characters."] });
         }
 
-        var workspace = new Workspace(Guid.NewGuid(), name, user.UserId());
+        var workspace = new Workspace(Guid.NewGuid(), name, ownerId);
         db.Workspaces.Add(workspace);
         db.Members.Add(new WorkspaceMember(workspace.Id, workspace.OwnerId));
-        audit.Record(workspace.Id, "conference.created", "conference", workspace.Id);
+        audit.Record(workspace.Id, "conference.created", "conference", workspace.Id, details: new { ownerId });
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/workspaces/{workspace.Id}",
-            new WorkspaceResponse(workspace.Id, workspace.Name, workspace.OwnerId, true, false));
+            new WorkspaceResponse(workspace.Id, workspace.Name, ownerId, actorId == ownerId, false));
     }
 
     private static async Task<Results<Ok<WorkspaceResponse>, NotFound>> GetWorkspaceAsync(

@@ -18,7 +18,7 @@ public static class WorkspaceAuthorization
     public static void AddWorkspaceAuthorization(this IServiceCollection services)
     {
         services.AddSingleton(new PermissionDefinition(
-            ManageInvitations, "Manage invitations", "Create, list and revoke workspace invitations."));
+            ManageInvitations, "管理邀请", "创建、查看和撤销本会议的邀请。"));
         services.AddSingleton<PermissionCatalog>();
         services.AddScoped<WorkspaceAccess>();
         services.AddHttpContextAccessor();

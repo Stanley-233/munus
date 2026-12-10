@@ -204,6 +204,9 @@ importers:
       immer:
         specifier: ^10.1.1
         version: 10.2.0
+      lucide-react:
+        specifier: 1.37.0
+        version: 1.37.0(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -4765,6 +4768,11 @@ packages:
   lru-cache@11.5.4:
     resolution: {integrity: sha512-B8nJCTi8JuSaDBg0tBdnImV6j5O2CXaqKfdj24ZTCFbyivN8KZ2Z+RL3aHjwJAfLutD9cNnObG4SIgW4gMufiw==}
     engines: {node: 20 || >=22}
+
+  lucide-react@1.37.0:
+    resolution: {integrity: sha512-LPsB4rD1TD6wZu1djKOf9vUnS1jTNaHbolXebXDgiTdb6jeA1agIJhJsIybCmjKmQClcOaal1o1OaiYahEftyQ==}
+    peerDependencies:
+      react: ^16.5.1 || ^17.0.0 || ^18.0.0 || ^19.0.0
 
   mime-db@1.54.0:
     resolution: {integrity: sha512-aU5EJuIN2WDemCcAp2vFBfp/m4EAhWJnUNSSw0ixs7/kXbd6Pg64EmwJkNdFhB8aWt1sH2CTXrLxo/iAGV3oPQ==}
@@ -10969,6 +10977,10 @@ snapshots:
   lowercase-keys@3.0.0: {}
 
   lru-cache@11.5.4: {}
+
+  lucide-react@1.37.0(react@19.3.1):
+    dependencies:
+      react: 19.3.1
 
   mime-db@1.54.0: {}
 

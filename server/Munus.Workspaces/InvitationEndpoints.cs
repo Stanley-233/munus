@@ -51,6 +51,10 @@ public static class InvitationEndpoints
         WorkspaceAccess access, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         var expiresInHours = request.ExpiresInHours ?? 24;
+        var maxUses = request.MaxUses ?? 1;
+        if (maxUses < 1)
+            return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                { ["maxUses"] = ["Maximum uses must be a positive integer."] });
         if (expiresInHours is < 1 or > 168 || request.GroupIds is { Length: > 100 })
         {
             return TypedResults.ValidationProblem(new Dictionary<string, string[]>
@@ -75,10 +79,10 @@ public static class InvitationEndpoints
         var now = clock.GetUtcNow();
         var token = SecretToken.Create();
         var invitation = new Invitation(Guid.NewGuid(), workspaceId, SecretToken.Hash(token), userId,
-            now.AddHours(expiresInHours).ToUnixTimeSeconds());
+            now.AddHours(expiresInHours).ToUnixTimeSeconds()) { MaxUses = maxUses };
         invitation.Groups.AddRange(groupIds.Select(groupId => new InvitationGroup(invitation.Id, groupId)));
         db.Invitations.Add(invitation);
-        audit.Record(workspaceId, "invitation.created", "invitation", invitation.Id, details: new { groupIds });
+        audit.Record(workspaceId, "invitation.created", "invitation", invitation.Id, details: new { groupIds, maxUses });
         await db.SaveChangesAsync(ct);
         http.Response.Headers.CacheControl = "no-store";
         return TypedResults.Json(new CreatedInvitationResponse(token, ToResponse(invitation, now.ToUnixTimeSeconds())),
@@ -93,7 +97,7 @@ public static class InvitationEndpoints
         {
             return TypedResults.NotFound();
         }
-        if (invitation.RedeemedAt is null && invitation.RevokedAt is null)
+        if (invitation.UseCount < invitation.MaxUses && invitation.RevokedAt is null)
         {
             invitation.RevokedAt = clock.GetUtcNow().ToUnixTimeSeconds();
             audit.Record(workspaceId, "invitation.revoked", "invitation", invitation.Id);
@@ -157,7 +161,7 @@ public static class InvitationEndpoints
         }
         var hash = SecretToken.Hash(token!);
         var invitation = await db.Invitations.Include(row => row.Groups).SingleOrDefaultAsync(
-            row => row.TokenHash == hash && row.ExpiresAt > now && row.RevokedAt == null && row.RedeemedAt == null, ct);
+            row => row.TokenHash == hash && row.ExpiresAt > now && row.RevokedAt == null && row.UseCount < row.MaxUses, ct);
         if (invitation is null)
         {
             return null;
@@ -176,10 +180,14 @@ public static class InvitationEndpoints
         Invitation invitation, Guid userId, PlatformDb db, ConferenceAudit audit, long now, CancellationToken ct)
     {
         var workspace = await db.Workspaces.SingleAsync(row => row.Id == invitation.WorkspaceId, ct);
-        db.Members.Add(new WorkspaceMember(workspace.Id, userId));
+        await db.AdmitMemberAsync(workspace.Id, userId, ct);
         db.GroupMembers.AddRange(invitation.Groups.Select(group => new GroupMember(workspace.Id, group.GroupId, userId)));
-        invitation.RedeemedAt = now;
-        invitation.RedeemedBy = userId;
+        invitation.UseCount++;
+        if (invitation.UseCount == invitation.MaxUses)
+        {
+            invitation.RedeemedAt = now;
+            invitation.RedeemedBy = userId;
+        }
         audit.Record(workspace.Id, "member.joined", "member", userId, invitation.Id,
             new { groupIds = invitation.Groups.Select(g => g.GroupId) }, joiningAccountId: userId);
         await db.SaveChangesAsync(ct);
@@ -196,16 +204,17 @@ public static class InvitationEndpoints
 
     private static InvitationResponse ToResponse(Invitation invitation, long now)
     {
-        var status = invitation.RedeemedAt.HasValue ? "redeemed" : invitation.RevokedAt.HasValue ? "revoked"
+        var status = invitation.UseCount >= invitation.MaxUses ? "redeemed" : invitation.RevokedAt.HasValue ? "revoked"
             : invitation.ExpiresAt <= now ? "expired" : "pending";
         return new InvitationResponse(invitation.Id, invitation.CreatedBy, DateTimeOffset.FromUnixTimeSeconds(invitation.ExpiresAt),
-            invitation.Groups.Select(group => group.GroupId).Order().ToArray(), status, invitation.RedeemedBy);
+            invitation.Groups.Select(group => group.GroupId).Order().ToArray(), status, invitation.RedeemedBy,
+            invitation.MaxUses, invitation.UseCount);
     }
 }
 
-public sealed record CreateInvitationRequest(int? ExpiresInHours, Guid[]? GroupIds);
+public sealed record CreateInvitationRequest(int? ExpiresInHours, Guid[]? GroupIds, int? MaxUses);
 public sealed record InvitationResponse(Guid Id, Guid CreatedBy, DateTimeOffset ExpiresAt,
-    Guid[] GroupIds, string Status, Guid? RedeemedBy);
+    Guid[] GroupIds, string Status, Guid? RedeemedBy, int MaxUses, int UseCount);
 public sealed record CreatedInvitationResponse(string Token, InvitationResponse Invitation);
 public sealed record AcceptInvitationRequest(string? Token);
 public sealed record RegisterInvitationRequest(string? Token, string? Username, string? Password);

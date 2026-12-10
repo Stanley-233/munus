@@ -4,7 +4,7 @@
 
 模型通过 DSH 的模型设置配置。使用远程模型时，推理需要访问对应服务。需要断网使用 Agent 时，请选择已经在本机运行的兼容模型服务。
 
-新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，点击侧栏的会议名称可展开会议面板，切换工作区或按权限管理成员和邀请。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。
+新会话使用 DSH 原生 Agent 选择器，默认配置为通用模联助手。侧栏底部可登录 Munus 账号。登录后，在「自动化任务」下点击「会议工作台」展开第二侧栏，右侧保留当前对话。在会议栏可切换会议，点选栏目可查看会期、提交指令和阅读消息。有相应权限的会务人员也可批改指令、发布消息或管理席位与邀请。点「AI 对话」或从 DSH 左栏选择会话即可继续使用 Agent。在对话里输入 `@会议` 并选中当前会议，即可把会议名称和自己的角色加入草稿。
 
 登录并选中会议后，可以直接在对话里问「本会期还有多少条关于预算的指令待批？」。Munus 会议插件提供 `list_instruction`、`get_instruction`、`submit_instruction` 和 `resubmit_instruction`，具备批改权限的成员还可使用 `review_instruction`。代表可以看正式反馈和重提，主席团可以写内部备注。切换会议或账号会结束原会议的工具连接，退出登录后继续使用本地助手和资料检索 Skill。
 
@@ -55,7 +55,11 @@ $env:Munus__Bootstrap__Password = Read-Host 'Munus 管理员密码' -MaskInput
 dotnet run --project server/Munus.Server
 ```
 
-数据库有实例管理员后，服务会跳过管理员初始化，此时可以从部署环境移除这两个变量。即使已经有人注册，只要还没有实例管理员，就可以用尚未注册的用户名初始化。实例管理员可以创建工作区并成为该工作区的所有者。
+数据库有实例管理员后，服务会跳过管理员初始化，此时可以从部署环境移除这两个变量。即使已经有人注册，只要还没有实例管理员，就可以用尚未注册的用户名初始化。
+
+任何登录用户都可在会议工作台左栏点击「创建会议」，并成为该会议的所有者。系统管理员登录后，DSH 左侧栏还会显示「系统管理」。在这个独立页面可以查看全服会议和用户、代建会议并指定所有者、创建普通账号，或为成员分配和调动会议。点「返回工作台」可继续原对话。
+
+分配会保留用户已加入的会议。移动会结束指定来源会议的成员资格、清除原授权并撤销其在该会议中仍有剩余次数的邀请。指令、批改和消息留在原会议。移动会议所有者时须同时指定一位现有成员接任。成员已在目标会议时保留其现有席位及权限，新加入时取得普通成员身份。
 
 ## 后端 API
 
@@ -66,7 +70,10 @@ dotnet run --project server/Munus.Server
 | `POST /auth/register` | 提交 `username`、`password` 注册账号并获取会话。响应为 `201`。用户名已被占用时返回 `409` 和 `username_taken`。 |
 | `POST /auth/login` | 提交 `username`、`password`，获取会话。 |
 | `GET /auth/me`、`POST /auth/logout` | 查看账号、退出当前会话。 |
-| `GET /workspaces`、`POST /workspaces` | 列出已加入的工作区，或由实例管理员提交 `name` 创建。 |
+| `GET /workspaces`、`POST /workspaces` | 登录用户列出自己的会议，或提交 `name` 创建会议并成为所有者。 |
+| `GET /admin/directory` | 实例管理员查看账号、会议和有效成员关系。 |
+| `POST /admin/users`、`POST /admin/workspaces` | 实例管理员用 `username` 和 `password` 创建普通账号，或用 `name` 和 `ownerId` 代建会议。 |
+| `POST /admin/users/{userId}/placement` | 实例管理员指定 `toWorkspaceId` 分配成员，也可传入 `fromWorkspaceId` 调动。若该用户为来源会议所有者，需一并传入 `successorId`。 |
 | `GET /workspaces/{id}`、`GET /workspaces/{id}/access` | 查看当前工作区和自己的角色、权限。 |
 | `GET /workspaces/{id}/members` | 所有者或权限管理员查看成员。 |
 | `PUT /workspaces/{id}/permission-administrators/{userId}` | 所有者提交 `enabled` 任免权限管理员。 |
@@ -74,12 +81,14 @@ dotnet run --project server/Munus.Server
 | `GET /workspaces/{id}/groups`、`POST /workspaces/{id}/groups` | 列出组，或提交 `name`、`permissionKeys` 创建组。 |
 | `PUT /workspaces/{id}/groups/{groupId}`、`DELETE /workspaces/{id}/groups/{groupId}` | 更新完整权限列表，或删除组。 |
 | `PUT /workspaces/{id}/groups/{groupId}/members/{userId}`、`DELETE /workspaces/{id}/groups/{groupId}/members/{userId}` | 调整成员的组归属。 |
-| `GET /workspaces/{id}/invitations`、`POST /workspaces/{id}/invitations` | 查看邀请，或提交可选的 `expiresInHours`、`groupIds` 创建邀请。 |
+| `GET /workspaces/{id}/invitations`、`POST /workspaces/{id}/invitations` | 查看邀请和使用进度，或提交可选的 `expiresInHours`、`maxUses`、`groupIds` 创建邀请。 |
 | `DELETE /workspaces/{id}/invitations/{invitationId}` | 撤销邀请。 |
 | `POST /invitations/accept` | 已登录用户提交 `token` 加入工作区。 |
 | `POST /invitations/register` | 兼容既有客户端的合并入口，凭邀请注册并加入工作区。 |
 
-邀请默认有效 24 小时，创建响应会返回一次性 `token`。只有工作区所有者和权限管理员能预选用户组。拥有 `workspace.invitations.manage` 的其他成员可以创建普通邀请。服务端在核销时重新检查邀请人授权和预选组，重复使用、过期或无法核销的邀请返回 `410`，已在该工作区的用户接受有效邀请返回 `409`。
+邀请默认有效 24 小时，最多使用 1 次。创建时可将 `maxUses` 设为更大的正整数，让多个账号共用同一令牌。明文令牌只在创建响应中返回。每次成功加入计入 `useCount`，已有成员接受仍有名额的邀请返回 `409`，不扣次数。用完、过期、已撤销或无法核销的邀请返回 `410`。
+
+只有会议所有者和权限管理员可以预选邀请的用户组。每次加入时，服务端都会重新检查邀请人的授权和预选组。成员加入后，可在「会务 → 成员与用户组」按账号、代表国家或组织、职务搜索，也可按用户组筛选。将成员拖到目标组即可加入，已有分组会保留。也可点击成员行的「编辑用户组」逐组勾选或移出。
 
 业务模块可在启动时向 DI 注册 `PermissionDefinition` 和 `PermissionBundle`。工作区路由组统一校验成员资格，业务端点可通过 `RequireWorkspacePermission(key)` 声明所需权限。管理端采用权限组合时，将选中的权限键作为 `permissionKeys` 提交。已有用户组的授权以保存的权限键为准。
 
@@ -95,9 +104,12 @@ dotnet run --project server/Munus.Server
 | `GET /instructions/search` | 按 `query` 搜索标题和当前正文。支持重复的 `statuses`、`submitterId`、`round`（`current`、`none` 或会期 ID）。默认返回最近 10 条摘要，`limit` 为 1–30；沿用筛选条件并传入 `cursor=上一页的 nextCursor` 翻页。`mode=count` 只返回 `total`。 |
 | `POST /instructions/{id}/reviews` | 提交 `expectedVersion` 和批改内容。`decision` 可取 `inProgress`、`returned`、`approved`、`rejected`、`feedbacked`（已反馈）。退回、驳回或标为已反馈时须填写 `feedback`。`internalNote` 仅有批改权限的成员可见，也可以单独提交而保持原状态。 |
 | `POST /instructions/{id}/revisions` | 退回后，原提交人提交 `expectedVersion` 和完整的新正文（`title`、`content`、可选的 `type`）。沿用指令编号和原会期，正文修订号递增，状态回到待批。 |
-| `POST /messages` | 提交 `title`、`content`、可选的 `roundId`。全会公告指定 `audience: "conference"`，定向消息指定 `audience: "recipients"` 和 `recipients: [{userId, readableAt?}]`。省略某人的可见时间即刻投递。 |
-| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按当前账号和投递时间读取消息，发送人可查看投递名单并撤回自己发布的消息。撤回后从收件人的列表和详情一起移除。 |
-| `GET /audit` | 查询本会审计，支持 `actorId`、`targetType`、`targetId`，按 ID 倒序返回。使用 `beforeId` 向前翻页，`limit` 取 1–200。 |
+| `POST /messages` | 提交 `title`、`content`、可选的 `roundId`。公开消息指定 `audience: "conference"`，非对称消息指定 `audience: "recipients"` 和 `recipients: [{userId, readableAt?}]`。省略某人的可见时间即刻投递。 |
+| `GET /messages/recipients` | 有发布权限的成员可选择当前会议的收件席位。每条结果包含用户 ID 与席位显示名称。 |
+| `GET /messages/senders` | 返回当前账号可读消息的发布者，包含用户 ID 和用户名。 |
+| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按当前账号和投递时间读取消息。列表支持用 `query` 搜索标题或正文，可与 `senderId`、`audience`、`roundId` 组合筛选。发送人可查看投递名单并撤回自己发布的消息。撤回后从收件人的列表和详情一起移除。 |
+| `GET /audit` | 查询本会审计，支持组合筛选操作用户 `actorId`、操作类型 `action`、对象类型 `targetType` 和对象 `targetId`，按 ID 倒序返回。使用 `beforeId` 向前翻页，`limit` 取 1–200。 |
+| `GET /audit/filters` | 返回本会议完整日志中出现过的操作用户和操作类型，需要查看会议审计权限。 |
 
 申请批改时，`expectedVersion` 取自指令详情的 `version`。每次批改、内部备注或重提都会更新它。旧版本写入返回 HTTP 409，应重新读取详情。批改里的 `revisionNumber` 始终指向当时审阅的正文。指令和消息省略 `roundId` 时都归整场会议，会期推进保留原归属。会议业务时间字段使用 UTC Unix 毫秒。
 
