@@ -1,41 +1,46 @@
 import { useState } from 'react'
-import { ArrowRight, Clock3, Plus } from 'lucide-react'
+import { ArrowRight, ChevronRight, Clock3, Plus } from 'lucide-react'
 import type { Round } from '../../api/conference.ts'
 import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
 import { Empty, ReadState, Refresh } from './QueryState.tsx'
 import { InstructionReader, InstructionTable } from './Instructions.tsx'
 import { MessageList, MessageReader } from './Messages.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
+import { OverviewClock } from './Timeline.tsx'
 
 export function Overview({ api, userId, name, role, rounds, review, canPublish, go }: {
-  api: ConferenceApi; userId: string; name: string; role: string; rounds: Round[]; review: boolean; canPublish: boolean
-  go: (next: 'rounds' | 'mine' | 'review' | 'messages') => void
+  api: ConferenceApi; userId: string; name: string; role: string; rounds: ReturnType<typeof useConferenceQuery<Round[]>>; review: boolean; canPublish: boolean
+  go: (next: 'rounds' | 'timeline' | 'mine' | 'review' | 'messages') => void
 }) {
   const [instruction, setInstruction] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
-  const query = useConferenceQuery('overview' + review, async signal => {
-    const [recent, messages] = await Promise.all([
-      api.instructions(new URLSearchParams({ limit: '4', ...(review ? {} : { submitterId: userId }) }), signal), api.messages(signal),
-    ])
-    return { recent, messages }
-  })
-  const data = query.data
+  const recent = useConferenceQuery('overview-instructions-' + (review ? 'all' : userId), signal =>
+    api.instructions(new URLSearchParams({ limit: '4', ...(review ? {} : { submitterId: userId }) }), signal))
+  const messages = useConferenceQuery('overview-messages', signal => api.messages(signal, new URLSearchParams({ limit: '3' })))
   return <>
-    <div className="meeting-title"><div><h1>{name}</h1><p className="meeting-muted">我的身份 · {role}</p></div><Refresh onClick={query.refresh} /></div>
-    <div className="meeting-summary">
-      <button onClick={() => go('rounds')}><span>当前会期</span><strong>{rounds.at(-1)?.name ?? '尚未开会'}</strong></button>
-      <button onClick={() => go(review ? 'review' : 'mine')}><span>{review ? '全会指令' : '我的指令'}</span><strong>{data?.recent.total ?? '—'}</strong></button>
-      <button onClick={() => go('messages')}><span>会议消息</span><strong>{data?.messages.length ?? '—'}</strong></button>
+    <div className="meeting-title"><div><h1>{name}</h1><p className="meeting-muted">我的身份 · {role}</p></div>
+      <Refresh onClick={() => { rounds.refresh(); recent.refresh(); messages.refresh() }} /></div>
+    <div className="meeting-overview-columns">
+      <section aria-label="会议模拟时间">
+        <div className="meeting-section-title"><h2>会议模拟时间</h2><button onClick={() => go('timeline')}>时间轴<ArrowRight /></button></div>
+        <OverviewClock api={api} />
+        {rounds.data ? <button className="meeting-overview-round" onClick={() => go('rounds')}>
+          <span>当前会期</span>{rounds.data.at(-1)?.name ?? '尚未开会'}<ChevronRight size={15} /></button>
+          : <ReadState error={rounds.error} retry={rounds.refresh} />}
+      </section>
+      <section aria-label="最近消息">
+        <div className="meeting-section-title"><h2>最近消息</h2><button onClick={() => go('messages')}>查看消息<ArrowRight /></button></div>
+        {messages.data ? (messages.data.length ? <MessageList items={messages.data} select={setMessage} />
+          : <p className="meeting-muted">还没有会议消息</p>) : <ReadState error={messages.error} retry={messages.refresh} />}
+      </section>
     </div>
-    {data ? <>
+    {recent.data ? recent.data.items.length > 0 && <section className="meeting-overview-instructions">
       <div className="meeting-section-title"><h2>最近指令</h2><button onClick={() => go(review ? 'review' : 'mine')}>查看指令<ArrowRight /></button></div>
-      {data.recent.items.length ? <InstructionTable items={data.recent.items} onSelect={setInstruction} /> : <Empty>还没有提交的指令</Empty>}
-      <div className="meeting-section-title"><h2>最近消息</h2><button onClick={() => go('messages')}>查看消息<ArrowRight /></button></div>
-      {data.messages.length ? <MessageList items={data.messages.slice(0, 3)} select={setMessage} /> : <Empty>还没有会议消息</Empty>}
-    </> : <ReadState error={query.error} retry={query.refresh} />}
-    {instruction && <InstructionReader api={api} id={instruction} userId={userId} review={review} onClose={() => setInstruction(null)} onUpdated={query.refresh} />}
+      <InstructionTable items={recent.data.items} onSelect={setInstruction} />
+    </section> : <ReadState error={recent.error} retry={recent.refresh} />}
+    {instruction && <InstructionReader api={api} id={instruction} userId={userId} review={review} onClose={() => setInstruction(null)} onUpdated={recent.refresh} />}
     {message && <MessageReader api={api} id={message} userId={userId} canPublish={canPublish} onClose={() => setMessage(null)}
-      onRevoked={() => { setMessage(null); query.refresh() }} />}
+      onRevoked={() => { setMessage(null); messages.refresh() }} />}
   </>
 }
 

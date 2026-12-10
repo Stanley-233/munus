@@ -138,16 +138,16 @@ function ConferenceBusiness({ client, workspace, role, user, page, go, canReview
   go: (page: Page) => void; canReview: boolean; canManageIntake: boolean; canPublish: boolean; canAdvance: boolean; canManageTimeline: boolean
 }) {
   const api = useMemo(() => client.conference(workspace.id), [client, workspace.id])
-  const rounds = useConferenceQuery(workspace.id, api.rounds)
+  const rounds = useConferenceQuery(workspace.id, api.rounds, page === 'overview' ? 30000 : undefined)
   if (page === 'templates') return <InstructionTemplates api={api} />
   if (page === 'tags') return <MessageTemplates api={api} />
   if (page === 'audit') return <Audit api={api} />
   if (page === 'timeline') return <Timeline api={api} canManage={canManageTimeline} />
+  if (page === 'overview') return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds} review={canReview} canPublish={canPublish} go={go} />
   if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
   if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />
   if (page === 'messages') return <Messages api={api} userId={user.id} rounds={rounds.data} canPublish={canPublish} />
   if (page === 'review' && !canReview) return <div className="meeting-title"><h1>指令批改</h1><div><SubmissionControl api={api} /></div></div>
-  if (page === 'mine' || page === 'review') return <Instructions key={page} api={api} rounds={rounds.data} userId={user.id}
+  return <Instructions key={page} api={api} rounds={rounds.data} userId={user.id}
     review={page === 'review'} canManageIntake={canManageIntake} />
-  return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds.data} review={canReview} canPublish={canPublish} go={go} />
 }

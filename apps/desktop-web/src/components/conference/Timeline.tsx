@@ -17,6 +17,10 @@ function currentDate(state: Sample) {
   return simulationDate(state.anchor ? project(state.anchor, now) : state.serverNowMs)
 }
 
+function useTimeline(api: ConferenceApi) {
+  return useConferenceQuery('timeline', async signal => ({ ...await api.timeline(signal), receivedAt: performance.now() }), 5000)
+}
+
 function SimulationClock({ state }: { state: Sample }) {
   const [, tick] = useState(0)
   const rate = state.anchor!.rate
@@ -26,13 +30,19 @@ function SimulationClock({ state }: { state: Sample }) {
     return () => window.clearInterval(timer)
   }, [rate])
   const date = currentDate(state)
-  return <div className="simulation-clock"><p>{simulationDay(date)}</p><strong>{simulationHms(date)}</strong>
+  return <div className="simulation-clock"><p>{simulationDay(date)}</p><strong role="timer" aria-label="模拟时刻">{simulationHms(date)}</strong>
     <span className="meeting-muted">{rate ? '流速 ' + rate + '×' : '已暂停'}</span></div>
+}
+
+export function OverviewClock({ api }: { api: ConferenceApi }) {
+  const state = useTimeline(api)
+  if (!state.data) return <ReadState error={state.error} retry={state.refresh} />
+  return state.data.anchor ? <SimulationClock state={state.data} /> : <p className="meeting-muted">本会尚未设定模拟时间</p>
 }
 
 type Editor = { mode: 'setTime' | 'setRate'; version: number; date: SimulationDate; rate: number }
 export function Timeline({ api, canManage }: { api: ConferenceApi; canManage: boolean }) {
-  const state = useConferenceQuery('timeline', async signal => ({ ...await api.timeline(signal), receivedAt: performance.now() }), 5000)
+  const state = useTimeline(api)
   const [editor, setEditor] = useState<Editor | null>(null)
   const write = useWrite()
   const snapshot = state.data
