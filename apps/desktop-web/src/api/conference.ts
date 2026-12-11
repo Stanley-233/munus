@@ -1,4 +1,6 @@
-export interface Round { id: string; number: number; name: string; startedAt: number }
+import type { RoundStep } from './rounds.ts'
+
+export interface Round { id: string; number: number; name: string; startedAt: number; cycleNumber?: number | null; step?: RoundStep | null }
 export const instructionStatus = {
   submitted: '待批改', inProgress: '批改中', approved: '已批准', returned: '已退回', rejected: '已驳回', feedbacked: '已反馈',
 }
@@ -25,5 +27,5 @@ export interface InstructionDetail {
 export interface MessageRow { tags: MessageTag[]; id: string; title: string; roundId: string | null; senderId: string; senderName: string; createdAt: number; simulationAtMs: number | null; isBroadcast: boolean; unread: boolean }
 export interface MessageDetail extends MessageRow { content: string; recipients: { userId: string; readableAt: number }[] | null }
 export interface ConferenceUserOption { userId: string; name: string }
-export interface AuditRow { id: number; action: string; source: string; actorId: string; actorName?: string | null; occurredAt: number }
+export interface AuditRow { id: number; action: string; source: string; actorId: string | null; actorName?: string | null; occurredAt: number }
 export interface AuditFilters { actors: { actorId: string; actorName: string | null }[]; actions: string[] }

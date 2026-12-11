@@ -26,7 +26,7 @@ Debug 宿主打开 `http://127.0.0.1:5173`。联调多人会议时，另开终�
 | --- | --- |
 | 默认 Agent 的提示词、工具与 Skill 注册 | [DSH 配置](desktop-web/scripts/munus.patch.yml) |
 | 联网检索联合国决议和草案 | [munus-resolution-search](desktop-web/scripts/skills/munus-resolution-search.md) |
-| 设计指令模板、保存本地草稿、发布至会议 | [munus-conference-design](desktop-web/scripts/skills/munus-conference-design.md) |
+| 编排回合、设计指令模板、保存本地草稿、发布至会议 | [munus-conference-design](desktop-web/scripts/skills/munus-conference-design.md) |
 | LLM 工具名称、参数、可见权限 | [会议工具定义](desktop-web/scripts/conference/tools.mjs) |
 | 当前会议与账号的绑定、工具调用转发 | [桌面工具连接](desktop-web/src/dsh/instructionTools.ts) |
 | 工作台和 Agent 共用的 HTTP 客户端 | [MunusClient](desktop-web/src/api/munusClient.ts) |

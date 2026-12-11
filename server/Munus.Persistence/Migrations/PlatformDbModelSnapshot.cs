@@ -157,7 +157,7 @@ namespace Munus.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
-                    b.Property<Guid>("ActorId")
+                    b.Property<Guid?>("ActorId")
                         .HasColumnType("TEXT");
 
                     b.Property<Guid>("ConferenceId")
@@ -245,12 +245,18 @@ namespace Munus.Persistence.Migrations
                     b.Property<Guid>("Id")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("CycleNumber")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("TEXT");
 
                     b.Property<int>("Number")
                         .HasColumnType("INTEGER");
+
+                    b.Property<string>("PlanStepJson")
+                        .HasColumnType("TEXT");
 
                     b.Property<long>("StartedAt")
                         .HasColumnType("INTEGER");
@@ -610,6 +616,47 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("MessageTagLink");
                 });
 
+            modelBuilder.Entity("Munus.Persistence.RoundSchedule", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid?>("CurrentRoundId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("CycleNumber")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("DeadlineMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("LoopJson")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<long?>("RemainingMs")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("StepsJson")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId");
+
+                    b.HasIndex("DeadlineMs");
+
+                    b.ToTable("RoundSchedules");
+                });
+
             modelBuilder.Entity("Munus.Persistence.Session", b =>
                 {
                     b.Property<string>("TokenHash")
@@ -789,8 +836,7 @@ namespace Munus.Persistence.Migrations
                     b.HasOne("Munus.Persistence.Account", null)
                         .WithMany()
                         .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("Munus.Persistence.Workspace", null)
                         .WithMany()
@@ -984,6 +1030,15 @@ namespace Munus.Persistence.Migrations
                     b.HasOne("Munus.Persistence.MessageTag", null)
                         .WithMany()
                         .HasForeignKey("ConferenceId", "TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.RoundSchedule", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

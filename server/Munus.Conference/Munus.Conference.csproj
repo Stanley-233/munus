@@ -5,6 +5,7 @@
     <ProjectReference Include="..\..\core\Munus.Plugin.Abstractions\Munus.Plugin.Abstractions.csproj" />
     <ProjectReference Include="..\Munus.Authorization\Munus.Authorization.csproj" />
     <ProjectReference Include="..\Munus.Persistence\Munus.Persistence.csproj" />
+    <ProjectReference Include="..\Munus.Round\Munus.Round.csproj" />
     <ProjectReference Include="..\Munus.Time\Munus.Time.csproj" />
   </ItemGroup>
 

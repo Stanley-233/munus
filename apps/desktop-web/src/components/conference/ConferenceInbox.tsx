@@ -79,6 +79,7 @@ export function ConferenceInbox({ client, workspaceId, userId, onForbidden, chil
   }, [workspaceId, unread])
   const value = {
     unread, connected, messagesChange: [state?.delivered, state?.revoked, unread, connected].join('/'),
+    roundChange: [state?.roundVersion, connected].join('/'),
     timelineChange: [state?.timelineVersion, connected].join('/'),
   }
   return <InboxContext.Provider value={value}>{children}

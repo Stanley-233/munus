@@ -11,6 +11,7 @@
     <Project Path="server/Munus.Conference/Munus.Conference.csproj" />
     <Project Path="server/Munus.Identity/Munus.Identity.csproj" />
     <Project Path="server/Munus.Persistence/Munus.Persistence.csproj" />
+    <Project Path="server/Munus.Round/Munus.Round.csproj" />
     <Project Path="server/Munus.Server/Munus.Server.csproj" />
     <Project Path="server/Munus.Time/Munus.Time.csproj" />
     <Project Path="server/Munus.Workspaces/Munus.Workspaces.csproj" />

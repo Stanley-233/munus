@@ -1,3 +1,4 @@
+import type { RoundPlan, RoundStep, RoundState, RoundAction, RoundLoop } from './rounds.ts'
 import type {
   AccountResponse,
   AdminDirectory,
@@ -397,6 +398,10 @@ export class MunusClient {
       saveTag: (name: string, id?: string) => write('/message-tags' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', { name }),
       archiveTag: (id: string) => write('/message-tags/' + id, 'DELETE'),
       rounds: (signal: AbortSignal) => get<Round[]>('/rounds', signal),
+      roundState: (signal: AbortSignal) => get<RoundState>('/rounds/state', signal),
+      roundPlan: (signal: AbortSignal) => get<RoundPlan>('/rounds/plan', signal),
+      publishRoundPlan: (expectedVersion: number, steps: RoundStep[], loop: RoundLoop | null) => write('/rounds/plan', 'PUT', { expectedVersion, steps, loop }),
+      controlRound: (expectedVersion: number, action: RoundAction, seconds?: number) => post('/rounds/control', { expectedVersion, action, seconds }),
       advance: (previousRoundId: string | null, name?: string) => post('/rounds', { previousRoundId, name }),
       instructions: (params: URLSearchParams, signal: AbortSignal) => get<InstructionPage>('/instructions/search?' + params, signal),
       instructionSubmitters: (signal: AbortSignal) => get<ConferenceUserOption[]>('/instructions/submitters', signal),
@@ -435,6 +440,10 @@ export class MunusClient {
     }
     const send = (path: string, method = 'GET', body?: unknown) => this.requestJson(root + path, { ...options, method, body })
     switch (tool) {
+      case 'get_round_state': return send('/rounds/state')
+      case 'get_round_plan': return send('/rounds/plan')
+      case 'publish_round_plan': return send('/rounds/plan', 'PUT', args)
+      case 'control_round': return send('/rounds/control', 'POST', args)
       case 'get_timeline': return send('/timeline')
       case 'list_time_anchors': {
         const query = new URLSearchParams()

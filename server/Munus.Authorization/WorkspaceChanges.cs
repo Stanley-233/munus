@@ -26,7 +26,7 @@ public sealed class WorkspaceChanges
         });
     }
 
-    internal void Wake(Guid workspaceId)
+    public void Wake(Guid workspaceId)
     {
         lock (listeners)
             if (listeners.TryGetValue(workspaceId, out var group))

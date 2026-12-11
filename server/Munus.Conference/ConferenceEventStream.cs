@@ -11,7 +11,7 @@ namespace Munus.Conference;
 
 internal static class ConferenceEventStream
 {
-    private sealed record InboxState(int Delivered, int Revoked, int Unread, int DirectDelivered, Guid? LatestDirectId, int TimelineVersion);
+    private sealed record InboxState(int Delivered, int Revoked, int Unread, int DirectDelivered, Guid? LatestDirectId, int TimelineVersion, int RoundVersion);
     private sealed record Sample(InboxState State, long? NextDelivery);
     private const int HeartbeatMs = 20_000;
 
@@ -70,7 +70,9 @@ internal static class ConferenceEventStream
                 db.Sessions.Any(s => s.TokenHash == session && s.UserId == actor && s.ExpiresAt > now / 1000))
             .Select(m => new Sample(new InboxState(delivered.Count(), delivered.Count(x => x.RevokedAt != null),
                 unread.Count(), delivered.Count(x => !x.IsBroadcast && x.SenderId != actor), direct.FirstOrDefault(),
-                db.TimeAnchors.Where(a => a.ConferenceId == workspaceId).Max(a => (int?)a.Version) ?? 0), scheduled.Min()))
+                db.TimeAnchors.Where(a => a.ConferenceId == workspaceId).Max(a => (int?)a.Version) ?? 0,
+                db.Rounds.Count(r => r.ConferenceId == workspaceId) +
+                (db.RoundSchedules.Where(s => s.ConferenceId == workspaceId).Select(s => (int?)s.Version).FirstOrDefault() ?? 0)), scheduled.Min()))
             .SingleOrDefaultAsync(ct);
     }
 }

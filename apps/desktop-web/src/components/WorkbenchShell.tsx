@@ -12,7 +12,9 @@ import { AcceptInvitationModal, CreateWorkspaceModal } from './WorkspaceModals.t
 import { InstructionTemplates, MessageTemplates } from './conference/ConferenceDesign.tsx'
 import { Instructions, SubmissionControl } from './conference/Instructions.tsx'
 import { Messages } from './conference/Messages.tsx'
-import { Overview, Rounds, Audit } from './conference/Overview.tsx'
+import { useRoundState } from './conference/roundData.ts'
+import { Rounds } from './conference/Rounds.tsx'
+import { Overview, Audit } from './conference/Overview.tsx'
 import { Timeline } from './conference/Timeline.tsx'
 import { useConferenceQuery } from './conference/data.ts'
 import { ReadState } from './conference/QueryState.tsx'
@@ -145,15 +147,18 @@ function ConferenceBusiness({ client, workspace, role, user, page, go, canReview
   go: (page: Page) => void; canReview: boolean; canManageIntake: boolean; canPublish: boolean; canAdvance: boolean; canManageTimeline: boolean
 }) {
   const api = useMemo(() => client.conference(workspace.id), [client, workspace.id])
-  const rounds = useConferenceQuery(workspace.id, api.rounds, page === 'overview' ? 30000 : undefined)
+  const { roundChange } = useInbox()
+  const live = useRoundState(api)
+  const roundRevision = [roundChange, live.data?.version, live.data?.current?.id].join('/')
+  const rounds = useConferenceQuery(workspace.id, api.rounds, undefined, roundRevision)
   if (page === 'templates') return <InstructionTemplates api={api} />
   if (page === 'tags') return <MessageTemplates api={api} />
   if (page === 'audit') return <Audit api={api} />
   if (page === 'timeline') return <Timeline api={api} canManage={canManageTimeline} />
-  if (page === 'overview') return <Overview api={api} name={workspace.name} role={role} userId={user.id} rounds={rounds} review={canReview}
+  if (page === 'overview') return <Overview api={api} name={workspace.name} role={role} userId={user.id} live={live} review={canReview}
     canPublish={canPublish} canAdvance={canAdvance} canManageTimeline={canManageTimeline} go={go} />
   if (!rounds.data) return <ReadState error={rounds.error} retry={rounds.refresh} />
-  if (page === 'rounds') return <Rounds api={api} rounds={rounds.data} refresh={rounds.refresh} canAdvance={canAdvance} />
+  if (page === 'rounds') return <Rounds api={api} live={live} rounds={rounds.data} refresh={rounds.refresh} />
   if (page === 'messages') return <Messages api={api} userId={user.id} rounds={rounds.data} canPublish={canPublish} />
   if (page === 'review' && !canReview) return <div className="meeting-title"><h1>指令批改</h1><div><SubmissionControl api={api} /></div></div>
   return <Instructions key={page} api={api} rounds={rounds.data} userId={user.id}

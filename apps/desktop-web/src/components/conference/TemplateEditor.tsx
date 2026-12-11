@@ -1,3 +1,4 @@
+import { saveJsonDraft } from './saveJsonDraft.ts'
 import { useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, FolderOpen, Plus, Save, Trash2 } from 'lucide-react'
 import type { FieldKind, PublishedTemplate, TemplateDefinition, TemplateField } from '../../api/conference.ts'
@@ -42,26 +43,7 @@ function readDraft(text: string): TemplateDefinition {
 
 async function saveDraft(definition: TemplateDefinition) {
   const filename = (definition.name.trim().replace(/[<>:"/\\|?*]/g, '-') || '指令模板') + '.json'
-  const blob = new Blob([JSON.stringify(definition, null, 2)], { type: 'application/json' })
-  const picker = (window as Window & { showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle> }).showSaveFilePicker
-  if (picker) {
-    try {
-      const handle = await picker.call(window, { suggestedName: filename })
-      const stream = await handle.createWritable()
-      await stream.write(blob)
-      await stream.close()
-      return
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error
-    }
-  }
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
+  await saveJsonDraft(filename, definition)
 }
 
 export function TemplateEditor({ api, prior, onClose, onPublished }: {

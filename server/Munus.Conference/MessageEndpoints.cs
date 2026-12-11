@@ -131,7 +131,7 @@ internal static class MessageEndpoints
             (request.Audience == "conference") != (recipients.Length == 0) || recipients.Length > 1000 ||
             recipients.Any(r => r == null || r.ReadableAt < 0))
             return TypedResults.BadRequest("Select conference, or specify 1–1000 recipients with valid delivery times.");
-        if (!await ConferenceEndpoints.RoundExistsAsync(db, workspaceId, request.RoundId, ct))
+        if (!await Munus.Round.RoundRuntime.ExistsAsync(db, workspaceId, request.RoundId, ct))
             return TypedResults.BadRequest("Unknown round in this conference.");
         var ids = recipients.Select(x => x.UserId).Distinct().ToArray();
         if (ids.Length != recipients.Length || (ids.Length > 0 &&

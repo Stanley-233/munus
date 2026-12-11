@@ -2,7 +2,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Munus.Persistence;
 
-public sealed record ConferenceRound(Guid ConferenceId, Guid Id, int Number, string Name, long StartedAt);
+public sealed record ConferenceRound(Guid ConferenceId, Guid Id, int Number, string Name, long StartedAt)
+{
+    public int? CycleNumber { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? PlanStepJson { get; init; }
+}
 
 public abstract class ConferenceEntry
 {
@@ -66,7 +71,7 @@ public sealed class ConferenceMessage : ConferenceEntry
 public sealed record MessageRecipient(Guid ConferenceId, Guid MessageId, Guid UserId, long ReadableAt);
 public sealed record MessageRead(Guid ConferenceId, Guid MessageId, Guid UserId, long ReadAt);
 
-public sealed record AuditEvent(long Id, Guid ConferenceId, Guid ActorId, string Source, string Action,
+public sealed record AuditEvent(long Id, Guid ConferenceId, Guid? ActorId, string Source, string Action,
     string TargetType, Guid TargetId, Guid? RelatedId, long OccurredAt, string? DetailsJson);
 
 internal static class ConferenceSchema

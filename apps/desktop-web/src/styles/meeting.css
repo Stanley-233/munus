@@ -224,3 +224,20 @@ button.meeting-overview-round:hover { text-decoration: underline; text-underline
   .meeting-table :is(th,td) { padding-inline: 7px; }
   .meeting-form { gap: 10px; }
 }
+
+.round-countdown { font-variant-numeric: tabular-nums; color: var(--munus-text-secondary); white-space: nowrap; }
+.round-overview-task { margin-block-start: 4px; }
+.round-overview-task p, .round-live .meeting-prose { margin-block: 6px 12px; }
+.round-plan-list { list-style: none; padding: 0; }
+.round-plan-list li { display: flex; align-items: center; gap: 14px; padding-block: 10px; border-bottom: 1px solid var(--munus-border); }
+.round-plan-list small { display: block; color: var(--munus-text-secondary); }
+.round-order { width: 2ch; color: var(--munus-text-secondary); font-variant-numeric: tabular-nums; }
+.round-plan-list li[aria-current] .round-order { color: var(--munus-accent); }
+.meeting-form .round-editor-step { min-width: 0; max-height: none; overflow: visible; border-radius: 0; display: grid; gap: 12px; padding-block: 16px; border: 0; border-top: 1px solid var(--munus-border); }
+.round-step-heading, .round-rule-fields { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.round-step-heading > label, .round-rule-fields > label { flex: 1 1 10rem; }
+.round-editor .design-actions { display: flex; align-self: center; }
+.round-locked-step { display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--munus-border); padding-block: 5px; }
+.round-locked-step > span { flex: 1; overflow-wrap: anywhere; }
+.round-duration { display: flex; gap: 6px; }
+.round-duration input { width: 6em; }

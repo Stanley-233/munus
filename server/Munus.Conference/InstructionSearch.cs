@@ -25,7 +25,7 @@ internal static class InstructionSearch
         if (search.Round == "none") allowed = allowed.Where(i => i.RoundId == null);
         else if (search.Round == "current")
         {
-            var current = db.Rounds.Where(r => r.ConferenceId == workspaceId).OrderByDescending(r => r.Number)
+            var current = Munus.Round.RoundRuntime.Current(db, workspaceId)
                 .Select(r => (Guid?)r.Id).Take(1);
             allowed = allowed.Where(i => i.RoundId != null && current.Contains(i.RoundId));
         }

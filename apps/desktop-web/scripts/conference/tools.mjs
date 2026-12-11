@@ -22,6 +22,7 @@ const templateDefinition = { type: 'object', required: true, additionalPropertie
   } } },
 } }
 const permissions = {
+  get_round_plan: 'conference.rounds.manage', publish_round_plan: 'conference.rounds.manage', control_round: 'conference.rounds.manage',
   list_time_anchors: 'conference.timeline.manage', update_timeline: 'conference.timeline.manage',
   set_instruction_intake: 'conference.instructions.intake.manage',
   publish_instruction_template: 'conference.instructions.templates.manage',
@@ -31,6 +32,20 @@ const permissions = {
   list_message_recipients: 'conference.messages.publish', publish_message: 'conference.messages.publish',
 }
 const definitions = {
+  get_round_state: { description: '读取当前实际回合、任务、倒计时和本回合接受的指令。', parameters: {} },
+  get_round_plan: { description: '读取按顺序执行的回合计划、版本和已锁定的计划项数。', parameters: {} },
+  publish_round_plan: { description: '发布完整有序计划。先读取版本，原样保留已开始的项。发布后由主席启动。', parameters: {
+    expectedVersion, loop: { type: 'object', description: '选定连续阶段重复执行。只执行一次时省略，运行期间保留原设置。', additionalProperties: false, properties: {
+      firstKey: text('循环起点的阶段 key。', true), lastKey: text('循环终点的阶段 key（含）。', true),
+      cycles: { type: 'integer', description: '总轮数，含第一轮。持续循环时省略。' },
+    } }, steps: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
+      key: text('阶段的稳定标识，各轮复用，修改时保留。', true), name: text('办会者自定义的回合名称。', true),
+      task: text('向代表显示的本回合任务。'), durationSeconds: { type: 'integer', description: '自动推进的现实秒数，手动推进时省略。' },
+      intake: { type: 'string', required: true, enum: ['all', 'closed', 'templates'] }, templateIds: strings,
+    } } } } },
+  control_round: { description: '启动或现场控制回合计划。暂停和恢复仅作用于回合倒计时。', parameters: {
+    expectedVersion, action: { type: 'string', required: true, enum: ['start','advance','pause','resume','extend','exitLoop','finish'], description: 'exitLoop 立即跳到循环之后，无后续项则结束。finish 结束整份计划。' },
+    seconds: { type: 'integer', description: 'extend 增加的现实秒数。' } } },
   get_timeline: { description: '读取本会当前模拟日期、流速和版本。anchor 为空表示尚未启用。', parameters: {} },
   list_time_anchors: { description: '分页查看本会模拟时间的调整历史，由新到旧排列。', parameters: {
     beforeVersion: { type: 'integer' }, limit: { type: 'integer', description: '每页 1–100 条。' } } },

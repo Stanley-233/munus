@@ -48,7 +48,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     const tools = ['list_instruction', 'get_instruction', 'submit_instruction', 'resubmit_instruction', 'review_instruction']
     const designTools = ['list_instruction_templates', 'get_instruction_template', 'list_message_tags', 'list_messages', 'get_message',
       'get_instruction_intake', 'set_instruction_intake',
-      'get_timeline', 'list_time_anchors', 'update_timeline',
+      'get_timeline', 'list_time_anchors', 'update_timeline', 'get_round_state', 'get_round_plan', 'publish_round_plan', 'control_round',
       'publish_instruction_template', 'archive_instruction_template', 'set_default_instruction_template', 'manage_message_tag', 'publish_message', 'list_message_recipients']
     let designCatalog
     let steps, catalogs, beforeReply
@@ -99,6 +99,16 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     const created = (await request(delegate.accessToken, 'GET', base + '/search?query=DSH+integration')).items[0]
     assert.ok(created, 'DSH submitted instruction into the selected conference')
     select(chair)
+    await prompt(['get_round_state', {}], ['get_round_plan', {}])
+    assert.equal(outcomes.get('get_round_state').value.status, 'manual')
+    const planVersion = outcomes.get('get_round_plan').value.version
+    await prompt(['publish_round_plan', { expectedVersion: planVersion, steps: [{ key: 'draft', name: '测试', intake: 'all' }], loop: { firstKey: 'draft', lastKey: 'draft', cycles: 3 } }],
+      ['control_round', { expectedVersion: planVersion + 1, action: 'start' }],
+      ['control_round', { expectedVersion: planVersion + 2, action: 'advance' }], ['get_round_state', {}],
+      ['control_round', { expectedVersion: planVersion + 3, action: 'exitLoop' }],
+      ['publish_round_plan', { expectedVersion: planVersion + 4, steps: [] }])
+    assert.equal(outcomes.get('get_round_state').value.current.cycleNumber, 2)
+    assert.equal(outcomes.get('publish_round_plan').value.version, planVersion + 5)
     await prompt(['get_timeline', {}])
     const timeline = outcomes.get('get_timeline').value
     assert.equal(timeline.anchor, null)
@@ -120,6 +130,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     assert.equal(returned.status, 'returned')
     await prompt(['get_instruction_intake', {}], ['submit_instruction', draft],
       ['resubmit_instruction', { id: created.id, expectedVersion: returned.version, ...draft }])
+    assert.ok(designCatalog.includes('get_round_state') && !designCatalog.includes('get_round_plan') && !designCatalog.includes('control_round') && !designCatalog.includes('publish_round_plan'))
     assert.ok(!designCatalog.includes('set_instruction_intake'))
     assert.ok(designCatalog.includes('get_timeline') && !designCatalog.includes('update_timeline') && !designCatalog.includes('list_time_anchors'))
     assert.deepEqual(outcomes.get('get_instruction_intake').value, { paused: true })

@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Persistence;
 using Munus.Time;
+using Munus.Round;
 
 namespace Munus.Conference;
 
@@ -61,7 +62,7 @@ internal static class InstructionEndpoints
         var userId = http.ActorId();
         var member = await db.Members.FindAsync([workspaceId, userId], ct);
         if (member is null) return TypedResults.Forbid();
-        var round = await db.Rounds.Where(r => r.ConferenceId == workspaceId).OrderByDescending(r => r.Number)
+        var round = await RoundRuntime.Current(db, workspaceId)
             .Select(r => new { r.Id, r.Name }).FirstOrDefaultAsync(ct);
         var membership = await access.FindAsync(workspaceId, userId, ct);
         if (membership == null) return TypedResults.Forbid();
@@ -136,9 +137,11 @@ internal static class InstructionEndpoints
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         if (await CheckSubmissionAsync(workspaceId, db, ct) is { } paused) return paused;
-        if (!await ConferenceEndpoints.RoundExistsAsync(db, workspaceId, request.RoundId, ct))
+        if (!await RoundRuntime.ExistsAsync(db, workspaceId, request.RoundId, ct))
             return TypedResults.BadRequest("Unknown round in this conference.");
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        if (await RoundRuntime.SubmissionErrorAsync(db, workspaceId, request.TemplateId, now, ct) is string errorMessage)
+            return RoundClosed(errorMessage);
         var item = new Instruction { ConferenceId = workspaceId, RoundId = request.RoundId,
             SubmitterId = http.ActorId(), CreatedAt = now };
         db.Instructions.Add(item);
@@ -159,14 +162,19 @@ internal static class InstructionEndpoints
             return TypedResults.Conflict("Refresh the instruction. Only the current returned version can be resubmitted.");
         if (await CheckSubmissionAsync(workspaceId, db, ct) is { } paused) return paused;
         var previous = await db.InstructionRevisions.FindAsync([workspaceId, id, item.RevisionNumber], ct);
+        var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
+        if (await RoundRuntime.SubmissionErrorAsync(db, workspaceId, previous!.TemplateId, now, ct) is string errorMessage)
+            return RoundClosed(errorMessage);
         item.Status = InstructionStatus.Submitted;
         item.RevisionNumber++;
         item.Version++;
-        if (await AddRevisionAsync(db, item, request, previous, clock.GetUtcNow().ToUnixTimeMilliseconds(), ct) is { } error) return error;
+        if (await AddRevisionAsync(db, item, request, previous, now, ct) is { } error) return error;
         audit.Record(workspaceId, "instruction.resubmitted", "instruction", id, details: new { revision = item.RevisionNumber });
         await db.SaveChangesAsync(ct);
         return TypedResults.Ok(item);
     }
+
+    private static IResult RoundClosed(string detail) => TypedResults.Conflict(new { code = "round_submission_closed", detail });
 
     private static bool ValidText(string? title, string? content, string? type) =>
         !string.IsNullOrWhiteSpace(title) && title.Length <= 250 &&

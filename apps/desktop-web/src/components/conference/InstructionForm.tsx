@@ -1,3 +1,4 @@
+import { useRoundState } from './roundData.ts'
 import { useId, useState, type FormEvent } from 'react'
 import type { FieldValues, InstructionInput, Revision, Round, TemplateDefinition } from '../../api/conference.ts'
 import { useConferenceQuery, useSubmissionSwitch, titlePreview, type ConferenceApi, type TitleSeat } from './data.ts'
@@ -31,6 +32,11 @@ function EntryFields({ api, prior, priorRound, rounds, definition, templateId, v
 }) {
   const formId = useId()
   const intake = useSubmissionSwitch(api)
+  const live = useRoundState(api)
+  const state = live.data
+  const roundBlocked = state && state.status !== 'manual' && (!state.step || state.step.intake === 'closed' ||
+    (state.step.intake === 'templates' && !state.step.templateIds.includes(templateId ?? '')))
+  const canSubmit = !!state && !roundBlocked && intake.data?.paused === false
   const [values, setValues] = useState<FieldValues>(prior?.fieldValues ?? {})
   const [roundId, setRoundId] = useState('')
   const [titleEdit, setTypedTitle] = useState<string | null>()
@@ -42,7 +48,7 @@ function EntryFields({ api, prior, priorRound, rounds, definition, templateId, v
   const fixed = definition?.titleMode === 'fixed'
   const onSubmit = (event: FormEvent) => {
     event.preventDefault()
-    if (busy || intake.data?.paused !== false) return
+    if (busy || !canSubmit) return
     const body = templateId && version ? { templateId, templateVersion: version, fieldValues: values, title: fixed ? undefined : typedTitle ?? undefined }
       : { title: typedTitle ?? '', content, type: prior?.type }
     submit(body, roundId || null)
@@ -75,8 +81,10 @@ function EntryFields({ api, prior, priorRound, rounds, definition, templateId, v
         : <input {...attrs} onChange={e => set(e.target.value)} />}{note}</div>
     }) : <label>指令正文<textarea required maxLength={100000} rows={6} value={content} onChange={e => setContent(e.target.value)} /></label>}
     {error && <p role="alert">{error}</p>}
+    {live.error && <ReadState error={live.error} retry={live.refresh} />}
+    {roundBlocked && <p className="meeting-muted">{state?.step?.intake === 'templates' ? '当前回合未开放此指令模板。' : '当前回合未开放指令提交。'}</p>}
     {intake.error && <ReadState error={intake.error} retry={intake.refresh} />}
-    <button className="meeting-primary" disabled={busy || intake.data?.paused !== false}>
+    <button className="meeting-primary" disabled={busy || !canSubmit}>
       {intake.data?.paused ? '已暂停提交' : prior ? '重新提交' : '提交指令'}</button>
   </form>
 }

@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 
-export const InboxContext = createContext({ unread: 0, messagesChange: '', timelineChange: '', connected: false })
+export const InboxContext = createContext({ unread: 0, messagesChange: '', timelineChange: '', roundChange: '', connected: false })
 export const useInbox = () => useContext(InboxContext)
 
 export interface InboxSnapshot {
@@ -10,6 +10,7 @@ export interface InboxSnapshot {
   directDelivered: number
   latestDirectId: string | null
   timelineVersion: number
+  roundVersion: number
 }
 
 // The conference server emits a single JSON data line per frame and comment-only heartbeats.
