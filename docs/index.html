@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Munus 用户手册 · 模拟联合国工作台</title>
+<link rel="stylesheet" href="manual.css">
+<header><a href="#top"><b>Munus</b>　用户手册</a><a href="https://github.com/Stanley-233/munus">GitHub ↗</a></header>
+<div id="top">
+<nav aria-label="章节">
+<a href="#install">01　下载与安装</a>
+<a href="#prepare">02　准备会议资料</a>
+<a href="#join">03　代表参会</a>
+<a href="#chair">04　主席团办会</a>
+<a href="#server">05　部署会议服务</a>
+<a href="#help">06　更新与常见问题</a>
+</nav>
+<main>
+<small>模拟联合国工作台　/　v0.1.0</small>
+<h1>第一次使用 Munus</h1>
+<p>准备立场文件，只需安装桌面端并配置模型。收到会议邀请后，登录账号就能进入会议工作台。只有负责搭建会议服务的人需要下载 Server。</p>
+<h2 id="install">下载与安装</h2>
+<p>选择电脑的系统和处理器，点击下表中的链接下载桌面端。安装包已包含 Node.js。</p>
+<table>
+<tr><th>系统</th><th>桌面安装包</th></tr>
+<tr><td>Windows</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-win-x64.exe">x64 · EXE</a></td></tr>
+<tr><td>macOS</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-osx-arm64.pkg">Apple 芯片 · PKG</a>　<a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-osx-x64.pkg">Intel · PKG</a></td></tr>
+<tr><td>Linux</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-linux-x64.AppImage">x64 · AppImage</a>　<a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-linux-arm64.AppImage">ARM64 · AppImage</a></td></tr>
+</table>
+<p>Windows 需要 WebView2。Mac 用户可在「关于本机」查看芯片。Linux 需要 GTK 3、WebKitGTK 4.1、libnotify 和 FUSE。在下载目录中运行以下命令启动 x64 版，ARM64 用户请将 x64 换成 arm64。</p>
+<pre>chmod +x Munus-Desktop-0.1.0-linux-x64.AppImage
+./Munus-Desktop-0.1.0-linux-x64.AppImage</pre>
+<h2 id="prepare">准备会议资料</h2>
+<ol><li>打开桌面端，在模型设置中选择可用的模型。使用远程服务时需要联网。离线处理文件时，请先启动本地模型服务。</li>
+<li>选择存放会议资料的文件夹，放入要对比的两份草案，开启本地对话。</li>
+<li>把下面的文件名换成你的文件名，发送给助手。</li></ol>
+<blockquote>比较「草案一.md」和「草案二.md」的执行条款。按条款列出新增义务、经费来源和期限变化，标注原文段落。只输出对照表，保留原文件。</blockquote>
+<p>需要核实公开决议时，输入 <code>/munus-resolution-search</code> 并说明议题。例如「请查找联大通过《2030 年可持续发展议程》时的决议文号和草案文号，附官方链接。」检索需要联网，引用前请打开原文核对。</p>
+<h2 id="join">代表参会</h2>
+<ol><li>从侧栏底部登录或注册。打开「会议工作台」，选择「通过邀请加入会议」，粘贴管理员提供的邀请令牌，点击「加入会议」。</li>
+<li>进入「会议概览」，核对会期、当前轮次、代表任务和剩余时间。</li>
+<li>选择当前回合允许的指令模板，填写并提交。留意会议消息，若指令被退回，按反馈修改后重新提交。</li></ol>
+<p>想在对话中了解会议进展？在「AI 对话」输入 <code>@会议</code> 引用当前会议，再提出问题。助手能执行的操作取决于你在该会议中的权限。</p>
+<h2 id="chair">主席团办会</h2>
+<ol><li>在会议工作台创建会议，填写会议名称。配置席位和用户组，为负责批改和管理回合的成员分配相应权限，再向代表提供邀请令牌。</li>
+<li>设置指令模板和消息标签。例如，为预算磋商准备一份要求填写金额、用途和资金来源的模板。</li>
+<li>使用具有「管理回合」权限的账号打开「回合」，设置代表任务、允许的模板和推进方式。也可以请助手先起草计划。</li></ol>
+<blockquote>请起草两轮预算磋商计划。第一轮给代表 10 分钟提交预算案，第二轮由主席手动推进，只接受修正案。列出每轮代表在概览中应看到的任务。</blockquote>
+<p>需要重复某个阶段时，可指定总轮数，或持续循环到主席手动跳出。集中批改时可暂停指令提交，结束后记得恢复。有批改权限的成员可在对话中询问「本会期还有多少条关于预算的指令待批？」</p>
+<h2 id="server">部署会议服务</h2>
+<p>从<a href="https://github.com/Stanley-233/munus/releases/tag/v0.1.0">发布页</a>下载匹配架构的 <code>Munus-Server</code> 压缩包。以下是 Linux 本机试运行示例。在解压目录中执行，另开终端检查服务状态。</p>
+<pre>export Munus__DataDirectory="$HOME/munus-data"
+export ASPNETCORE_URLS=http://127.0.0.1:5073
+./Munus.Server</pre>
+<pre>curl http://127.0.0.1:5073/api/health</pre>
+<p>此地址仅供本机访问。正式办会前，请参阅<a href="https://github.com/Stanley-233/munus/blob/main/server/Munus.Server/AGENTS.md">服务部署与管理员初始化指南</a>。升级前停止服务，备份数据目录，再让新版服务使用原目录。</p>
+<h2 id="help">更新与常见问题</h2>
+<details open><summary>如何更新桌面端？</summary><p>打开侧栏「更多」检查更新。下载后可以立即重启，也可以等到下次启动时安装。启动时每 24 小时最多自动检查一次。</p></details>
+<details><summary>为什么无法提交指令？</summary><p>先在概览确认当前回合，再核对允许使用的模板。若主席团暂停了提交，请等待恢复。仍无法提交时，请管理员核对席位和用户组权限。</p></details>
+<details><summary>为什么看不到回合管理入口？</summary><p>确认已切换到目标会议，并请管理员检查当前账号是否有「管理回合」权限。</p></details>
+<footer><a href="https://github.com/Stanley-233/munus/issues">反馈问题 ↗</a><a href="#top">返回顶部 ↑</a></footer>
+</main></div></html>
