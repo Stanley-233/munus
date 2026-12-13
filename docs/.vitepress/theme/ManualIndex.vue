@@ -12,7 +12,7 @@ function page(link: string) {
   <main class="manual-index">
     <header class="frontispiece">
       <div class="cover-title">
-        <p>模拟联合国危机联动会议</p>
+        <p>AI原生的模拟联合国会议平台</p>
         <h1>Munus <span>用户手册</span></h1>
       </div>
       <Assembly />

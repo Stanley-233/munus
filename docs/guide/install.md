@@ -27,4 +27,4 @@ chmod +x Munus-Desktop-*-linux-x64.AppImage
 
 3. 双击下载的 AppImage 启动。
 
-如果主办方另发了服务器地址，请在第一次登录前[切换会议服务器](./server)。
+如果主办方另发了服务器地址，请在第一次登录前[切换会议服务器](./server)。要使用内置 AI 助手，请先[配置模型与 API 密钥](./models)。

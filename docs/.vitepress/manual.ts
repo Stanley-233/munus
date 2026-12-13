@@ -2,7 +2,7 @@ export const chapters = [
   {
     text: '开始使用', items: [
       { text: '下载与安装', link: '/guide/install' },
-      { text: '切换会议服务器', link: '/guide/server' },
+      { text: '配置模型与 API 密钥', link: '/guide/models' },
       { text: '注册账号', link: '/guide/register' },
       { text: '登录工作台', link: '/guide/login' },
       { text: '加入会议', link: '/guide/join' },
@@ -54,6 +54,7 @@ export const chapters = [
       { text: '启动会议服务', link: '/deployment/' },
       { text: '使用 Docker Compose', link: '/deployment/docker' },
       { text: '配置 HTTPS', link: '/deployment/https' },
+      { text: '切换会议服务器', link: '/guide/server' },
       { text: '备份与升级', link: '/deployment/upgrade' },
     ],
   },
