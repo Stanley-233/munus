@@ -247,6 +247,9 @@ importers:
 
   docs:
     devDependencies:
+      '@fontsource-variable/noto-serif-sc':
+        specifier: 5.3.2
+        version: 5.3.2
       vitepress:
         specifier: 1.6.4
         version: 1.6.4(@algolia/client-search@5.67.0)(@types/node@26.6.11)(lightningcss@1.33.0)(postcss@8.5.34)(search-insights@2.17.3)(typescript@7.0.2)
@@ -3685,6 +3688,9 @@ packages:
   '@eslint-community/regexpp@4.12.4':
     resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
+
+  '@fontsource-variable/noto-serif-sc@5.3.2':
+    resolution: {integrity: sha512-lyLl4QZBve6DaVWpw6kyynjzpZibuStPnBZ8ZTS7DzayI0gTChcFk9LTI3X+ptfELSfHaSd5LMeGUsLZ+kZGIA==}
 
   '@google/genai@3.6.1':
     resolution: {integrity: sha512-DQIkZkl+VoZc+RUSaJ41vRuywjQDpP0t/oUf5/ddQhNW6JsPjVULW2EgHmuJ1mrr6ACtrmUdPlqtNXF1yfKySg==}
@@ -10935,6 +10941,8 @@ snapshots:
     optional: true
 
   '@eslint-community/regexpp@4.12.4': {}
+
+  '@fontsource-variable/noto-serif-sc@5.3.2': {}
 
   '@google/genai@3.6.1':
     dependencies:

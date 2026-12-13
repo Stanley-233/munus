@@ -68,16 +68,19 @@ def downloads():
     platforms = [("Windows · x64", "win-x64", "exe"), ("macOS · Apple 芯片", "osx-arm64", "pkg"),
                  ("macOS · Intel", "osx-x64", "pkg"), ("Linux · x64", "linux-x64", "AppImage"),
                  ("Linux · ARM64", "linux-arm64", "AppImage")]
-    lines = [f'当前稳定版 [{tag}]({release["url"]})', "", "| 系统与架构 | 桌面端 | 自包含服务端 | 精简服务端 |",
-             "| --- | --- | --- | --- |"]
+    heading = f'当前稳定版 [{tag}]({release["url"]})'
+    desktop_rows = [heading, "", "| 系统与架构 | 桌面端 |", "| --- | --- |"]
+    server_rows = [heading, "", "| 系统与架构 | 自包含 | 精简版 |", "| --- | --- | --- |"]
     for label, rid, ext in platforms:
         suffix = "zip" if rid.startswith("win") else "tar.gz"
         base = f"Munus-Server-{tag[1:]}-{rid}"
         desktop = f"Munus-Desktop-{tag[1:]}-{rid}.{ext}"
         fdd = assets.get(f"{base}-fdd.{suffix}")
-        lite = f"[FDD · {suffix}]({fdd})" if fdd else "本版未提供"
-        lines.append(f"| {label} | [{ext}]({assets[desktop]}) | [{suffix}]({assets[base + '.' + suffix]}) | {lite} |")
-    (DOCS / "_downloads.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+        lite = f"[FDD · {suffix}]({fdd})" if fdd else "—"
+        desktop_rows.append(f"| {label} | [下载 {ext}]({assets[desktop]}) |")
+        server_rows.append(f"| {label} | [{suffix}]({assets[base + '.' + suffix]}) | {lite} |")
+    for name, rows in [("_downloads", desktop_rows), ("_server-downloads", server_rows)]:
+        (DOCS / f"{name}.md").write_text("\n".join(rows) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

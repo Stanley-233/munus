@@ -1,3 +1,4 @@
+import { chapters } from './manual'
 import { defineConfig } from 'vitepress'
 
 const repo = 'https://github.com/Stanley-233/munus'
@@ -7,36 +8,32 @@ export default defineConfig({
   title: 'Munus',
   description: '以古巴导弹危机为例，学习在 Munus 中编排回合、提交指令和分发非对称消息。',
   lang: 'zh-CN',
+  markdown: {
+    config(md) {
+      md.core.ruler.after('inline', 'manual-brackets', state => {
+        for (const token of state.tokens) {
+          for (const child of token.children ?? []) {
+            if (child.type === 'text') child.content = child.content.replaceAll('\u300c', '【').replaceAll('\u300d', '】')
+          }
+        }
+      })
+    },
+  },
   base,
   head: [['link', { rel: 'icon', href: base + 'munus.svg' }]],
-  srcExclude: ['_downloads.md'],
+  srcExclude: ['_downloads.md', '_server-downloads.md'],
   themeConfig: {
     logo: '/munus.svg',
     nav: [
-      { text: '使用指南', link: '/guide/install' },
-      { text: '服务部署', link: '/deployment/' },
-      { text: 'API 参考', link: '/api/' },
-      { text: '更新日志', link: '/changelog' },
+      { text: '手册目录', link: '/' },
+      { text: '代表', link: '/delegate/', activeMatch: '^/delegate/' },
+      { text: '学团', link: '/chair/', activeMatch: '^/chair/' },
+      { text: '系统管理', link: '/admin/', activeMatch: '^/admin/' },
+      { text: '下载', link: '/guide/install' },
     ],
-    sidebar: [
-      { text: '开始使用', items: [
-        { text: '下载与安装', link: '/guide/install' },
-        { text: '跟着示例走一回合', link: '/guide/first-round' },
-        { text: '会前准备', link: '/assistant/' },
-        { text: '更新与常见问题', link: '/guide/help' },
-      ] },
-      { text: '会议工作台', items: [
-        { text: '代表参会', link: '/delegate/' },
-        { text: '学团办会', link: '/chair/' },
-        { text: '系统管理', link: '/admin/' },
-      ] },
-      { text: '部署与开发', items: [
-        { text: '部署会议服务', link: '/deployment/' },
-        { text: '本地开发', link: '/development/' },
-        { text: 'API 参考', link: '/api/' },
-        { text: '更新日志', link: '/changelog' },
-      ] },
-    ],
+    sidebar: chapters.map((chapter, i) => ({ ...chapter, collapsed: i >= 4 })),
+    aside: false,
+    externalLinkIcon: false,
     search: { provider: 'local', options: {
       miniSearch: { options: {
         tokenize: (text: string) => Array.from(new Intl.Segmenter('zh-CN', { granularity: 'word' }).segment(text))
@@ -54,7 +51,5 @@ export default defineConfig({
     sidebarMenuLabel: '目录',
     returnToTopLabel: '回到顶部',
     darkModeSwitchLabel: '外观',
-    editLink: { pattern: repo + '/edit/main/docs/:path', text: '在 GitHub 上编辑此页' },
-    footer: { message: 'Munus · 模拟联合国工作台' },
   },
 })
