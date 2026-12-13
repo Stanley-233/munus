@@ -27,8 +27,11 @@ pnpm install --frozen-lockfile
 dotnet tool restore
 python scripts/release.py desktop 0.1.0 --rid win-x64 --preview
 python scripts/release.py server 0.1.0 --rid win-x64
+python scripts/release.py server 0.1.0 --rid win-x64 --fdd
 python scripts/verify-release.py win-x64 0.1.0
 ```
+
+每个平台同时生成自包含和框架依赖（`-fdd`）两种服务端包。验证脚本分别在独立目录解压、启动并检查数据库和健康接口。
 
 可分发的构件位于 `artifacts/release/<版本>/<rid>/`。本地更新源位于 `artifacts/feeds/<rid>/`。安装第一版，将 `MUNUS_UPDATE_DIRECTORY` 设为这个目录的绝对路径并启动应用。再用更大的版本号执行相同打包命令，即可在侧栏「更多」中检查、下载、重启并验证更新。每个平台和架构使用独立的更新清单。
 

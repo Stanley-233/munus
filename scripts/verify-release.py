@@ -29,22 +29,28 @@ def child(command, env, **options):
             proc.wait()
 
 
-def check_server(rid, version, tmp):
-    archive, = (OUT / "release" / version / rid).glob("Munus-Server-*")
+def check_server(rid, version, tmp, *, fdd):
+    suffix = "-fdd" if fdd else ""
+    extension = ".zip" if rid.startswith("win-") else ".tar.gz"
+    archive = OUT / "release" / version / rid / f"Munus-Server-{version}-{rid}{suffix}{extension}"
     unpack = tmp / "server"
     shutil.unpack_archive(archive, unpack)
     name = "Munus.Server.exe" if rid.startswith("win-") else "Munus.Server"
     exe, = unpack.rglob(name)
+    config = json.loads((exe.parent / "Munus.Server.runtimeconfig.json").read_text(encoding="utf-8"))
+    if ("frameworks" in config["runtimeOptions"]) != fdd:
+        raise RuntimeError(f"Unexpected runtime packaging in {archive.name}")
+    command = ["dotnet", "Munus.Server.dll"] if fdd else [exe]
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     origin = f"http://127.0.0.1:{port}"
     data = tmp / "data"
-    with child([exe], {"ASPNETCORE_URLS": origin, "Munus__DataDirectory": str(data)}, cwd=exe.parent) as proc:
+    with child(command, {"ASPNETCORE_URLS": origin, "Munus__DataDirectory": str(data)}, cwd=exe.parent) as proc:
         for _ in range(120):
             try:
                 with urlopen(origin + "/api/health", timeout=2) as response:
-                    if response.status == 200 and (data / "munus.db").is_file():
+                    if json.load(response).get("status") == "ok" and (data / "munus.db").is_file():
                         return
             except URLError:
                 pass
@@ -83,5 +89,6 @@ if __name__ == "__main__":
     parser.add_argument("version")
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as directory:
-        check_server(args.rid, args.version, Path(directory))
+        check_server(args.rid, args.version, Path(directory) / "standalone", fdd=False)
+        check_server(args.rid, args.version, Path(directory) / "fdd", fdd=True)
         check_desktop(args.rid, args.version, Path(directory))

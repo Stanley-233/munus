@@ -30,8 +30,8 @@ def notes(version, preview):
     return ""
 
 
-def publish(project, stage, rid, version):
-    run("dotnet", "publish", project, "-c", "Release", "-r", rid, "--self-contained", "true",
+def publish(project, stage, rid, version, *, self_contained=True):
+    run("dotnet", "publish", project, "-c", "Release", "-r", rid, "--self-contained", str(self_contained).lower(),
         "-p:Version=" + version, "-o", stage)
 
 
@@ -91,9 +91,9 @@ def desktop(rid, version, stage, dest, release_notes):
     shutil.copy2(installer, dest / f"Munus-Desktop-{version}-{rid}{installer.suffix}")
 
 
-def server(rid, version, stage, dest):
-    publish("server/Munus.Server", stage, rid, version)
-    name = f"Munus-Server-{version}-{rid}"
+def server(rid, version, stage, dest, *, fdd):
+    publish("server/Munus.Server", stage, rid, version, self_contained=not fdd)
+    name = f"Munus-Server-{version}-{rid}" + ("-fdd" if fdd else "")
     if rid.startswith("win-"):
         shutil.make_archive(str(dest / name), "zip", stage)
     else:
@@ -112,7 +112,10 @@ def main():
     parser.add_argument("version")
     parser.add_argument("--rid", choices=CHANNELS)
     parser.add_argument("--preview", action="store_true", help="use the unreleased changelog for a local build")
+    parser.add_argument("--fdd", action="store_true", help="build a framework-dependent server package")
     args = parser.parse_args()
+    if args.fdd and args.product != "server":
+        parser.error("--fdd is only valid for the server")
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", args.version):
         parser.error("Expected a stable X.Y.Z version")
     if args.product == "notes":
@@ -122,12 +125,12 @@ def main():
     if not args.rid:
         parser.error("--rid is required when building a package")
     dest = OUT / "release" / args.version / args.rid
-    stage = OUT / "stage" / args.version / args.rid / args.product
+    stage = OUT / "stage" / args.version / args.rid / (args.product + ("-fdd" if args.fdd else ""))
     dest.mkdir(parents=True, exist_ok=True)
     if args.product == "desktop":
         desktop(args.rid, args.version, stage, dest, notes(args.version, args.preview))
     else:
-        server(args.rid, args.version, stage, dest)
+        server(args.rid, args.version, stage, dest, fdd=args.fdd)
 
 
 if __name__ == "__main__":

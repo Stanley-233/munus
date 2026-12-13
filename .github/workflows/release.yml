@@ -78,7 +78,8 @@ jobs:
           if [[ -n "$PREVIEW_VERSION" ]]; then args+=(--preview); fi
           python scripts/release.py desktop "$VERSION" --rid "$RID" "${args[@]}"
           python scripts/release.py server "$VERSION" --rid "$RID"
-      - name: Start the packaged server and bundled DSH Host
+          python scripts/release.py server "$VERSION" --rid "$RID" --fdd
+      - name: Start both server packages and bundled DSH Host
         run: python scripts/verify-release.py "$RID" "$VERSION"
       - uses: actions/upload-artifact@v4
         with:
