@@ -138,7 +138,7 @@ seats
 
 <style scoped>
 .assembly {
-  --seat-idle: #d4cfc2;
+  --seat-idle: #d8d0c5;
   position: relative;
   isolation: isolate;
   overflow: hidden;
@@ -148,7 +148,7 @@ seats
     var(--vp-c-bg);
 }
 .dark .assembly {
-  --seat-idle: #36423e;
+  --seat-idle: #3f3530;
   background:
     radial-gradient(ellipse 46% 62% at 24% 58%, #6178ff1a, transparent 72%),
     radial-gradient(ellipse 46% 62% at 76% 58%, #ff494c1a, transparent 72%),

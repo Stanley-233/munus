@@ -18,14 +18,71 @@ window.__ModuleLoader__.load({
           syncTitle()
           return () => observer.disconnect()
         })
+        const GITHUB_ISSUES_URL = 'https://github.com/Stanley-233/munus/issues'
+        ctx.effect(() => {
+          const nativeOpen = window.open.bind(window)
+          window.open = (url, target, features) => {
+            if (typeof url === 'string' && url.startsWith(`${GITHUB_ISSUES_URL}?`)) {
+              return nativeOpen(GITHUB_ISSUES_URL, target, features)
+            }
+            return nativeOpen(url, target, features)
+          }
+          return () => { window.open = nativeOpen }
+        })
         function register(name, render) {
           ctx.slots.inject(name, () => ctx.slots.register({ name, id: 'munus' }, render))
         }
+        const HERO_HEADLINES = [
+          '模联，始于我们',
+          'A world in session.',
+          'The world is still being written.',
+          '此刻，世界在座',
+          '让世界入席',
+        ]
+        let lastHeadlineIndex = -1
+        function pickHeroHeadline() {
+          let index = Math.floor(Math.random() * HERO_HEADLINES.length)
+          if (HERO_HEADLINES.length > 1 && index === lastHeadlineIndex) {
+            index = (index + 1 + Math.floor(Math.random() * (HERO_HEADLINES.length - 1))) % HERO_HEADLINES.length
+          }
+          lastHeadlineIndex = index
+          return HERO_HEADLINES[index]
+        }
         const mark = ({ size }) =>
           createElement('img', { src: '/munus.svg', alt: '', width: size, height: size, draggable: false })
+        function HeroBrandMark({ size }) {
+          const imgRef = useRef(null)
+          const [headline] = useState(pickHeroHeadline)
+          useLayoutEffect(() => {
+            // DSH wraps slot occupants in a `display:contents` `[data-slot]` element;
+            // walk upward from the mark to locate the sibling headline title group.
+            let cursor = imgRef.current?.closest('[data-slot="conversation.hero.brand.mark"]') ?? imgRef.current
+            let titleNode = null
+            while (cursor && cursor.parentElement) {
+              const sibling = cursor.nextElementSibling
+              if (sibling?.firstElementChild) {
+                titleNode = sibling.firstElementChild
+                break
+              }
+              cursor = cursor.parentElement
+            }
+            if (!titleNode) return
+            const sync = () => {
+              if (titleNode.textContent !== headline) titleNode.textContent = headline
+            }
+            const observer = new MutationObserver(sync)
+            observer.observe(titleNode, { childList: true, characterData: true, subtree: true })
+            sync()
+            return () => observer.disconnect()
+          }, [headline])
+          return createElement('img', { ref: imgRef, src: '/munus.svg', alt: '', width: size, height: size, draggable: false })
+        }
         register('sidebar.brand.mark', mark)
-        register('conversation.hero.brand.mark', mark)
-        register('sidebar.brand.name', () => 'Munus')
+        register('conversation.hero.brand.mark', HeroBrandMark)
+        register('sidebar.brand.name', () => createElement('span', {
+          className: 'munus-brand-wordmark',
+          style: { fontFamily: "'Manrope', var(--munus-font-brand, sans-serif)", fontWeight: 800, letterSpacing: '-0.025em' },
+        }, 'Munus'))
         const conference = window.munusConference
         register('sidebar.panellist.actions', function DesktopActions() {
           return createElement(Fragment, null,

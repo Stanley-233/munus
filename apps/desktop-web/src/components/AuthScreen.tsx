@@ -134,7 +134,7 @@ export function AuthScreen({
       onCancel={onClose} data-testid="munus-auth-screen">
       <section className="munus-auth-panel">
         <header className="munus-auth-header">
-          <h2 id="munus-account-title" className="munus-auth-title">Munus 账号</h2>
+          <h2 id="munus-account-title" className="munus-auth-title"><span className="munus-brand-wordmark">Munus</span> 账号</h2>
           <button type="button" className="munus-icon-btn" aria-label="关闭账号窗口" onClick={onClose}>×</button>
         </header>
 

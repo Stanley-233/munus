@@ -6,6 +6,9 @@
 - id: ui-settings-general
   config:
     welcomeNoticeVersion: '2026-09-28.1'
+- id: ui-settings-account
+  config:
+    contactFormUrl: 'https://github.com/Stanley-233/munus/issues'
 # The host uses its standard preset ID for new sessions and owns composition.
 - id: preset-standard
   config:

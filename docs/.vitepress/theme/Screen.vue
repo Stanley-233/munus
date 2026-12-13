@@ -44,7 +44,7 @@ function open() {
   right: 6px;
   bottom: 6px;
   color: white;
-  background: rgba(22, 49, 42, .87);
+  background: rgba(36, 31, 28, .88);
   font-size: 12px;
   line-height: 1.6;
   padding: 2px 8px;
@@ -64,7 +64,7 @@ function open() {
   padding: 0;
 }
 .viewer[open] { display: flex; flex-direction: column; }
-.viewer::backdrop { background: rgba(10, 21, 20, .93); }
+.viewer::backdrop { background: rgba(20, 16, 14, .93); }
 .viewer-actions { display: flex; justify-content: flex-end; gap: 12px; padding: 8px 16px; }
 .viewer-actions button { padding: 8px 12px; font-size: 16px; }
 .viewer-scroll { display: flex; overflow: auto; flex: 1; padding: 0 2vw 2vh; }

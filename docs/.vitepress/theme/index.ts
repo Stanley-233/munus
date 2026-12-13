@@ -3,6 +3,7 @@ import { h, onMounted } from 'vue'
 import { useRoute, withBase } from 'vitepress'
 import { chapters } from '../manual'
 import Screen from './Screen.vue'
+import '@fontsource/manrope/800.css'
 import '@fontsource-variable/noto-serif-sc'
 import './style.css'
 

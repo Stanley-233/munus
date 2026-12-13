@@ -24,7 +24,8 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  font: 600 18px var(--munus-font-brand);
+  font: 800 18px var(--munus-font-brand);
+  letter-spacing: -0.025em;
 }
 
 .munus-admin-top h1 {

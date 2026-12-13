@@ -22,7 +22,7 @@ body {
   --munus-success: var(--dsw-alias-state-success-primary, #22c55e);
   --munus-warn: var(--dsw-alias-state-warn-label, #dd8629);
   --munus-font: var(--dsw-font-family, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif);
-  --munus-font-brand: var(--dsw-font-family-brand, 'Montserrat', var(--munus-font));
+  --munus-font-brand: 'Manrope', var(--dsw-font-family-brand, 'Montserrat', var(--munus-font));
   --munus-font-code: var(--ds-font-family-code, 'SF Mono', Consolas, monospace);
 }
 
@@ -101,6 +101,12 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+}
+
+.munus-brand-wordmark {
+  font-family: 'Manrope', var(--munus-font-brand);
+  font-weight: 800;
+  letter-spacing: -0.025em;
 }
 
 .munus-auth-title {
