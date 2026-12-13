@@ -1,6 +1,6 @@
 # Munus
 
-[中文用户手册](https://stanley-233.github.io/munus/) · [下载安装包](https://github.com/Stanley-233/munus/releases/latest)
+[中文用户手册](https://stanley-233.github.io/munus/) · [部署指南](https://stanley-233.github.io/munus/deployment/) · [API 参考](https://stanley-233.github.io/munus/api/) · [下载安装包](https://github.com/Stanley-233/munus/releases/latest)
 
 Munus 是基于 DeepSeek Harness（DSH）的模拟联合国桌面工作台。打开应用就能和助手一起准备会议资料，无需登录。登录后，可以在同一个窗口参加或管理会议。
 

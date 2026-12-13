@@ -482,3 +482,10 @@ $RECYCLE.BIN/
 *.swp
 
 scan/
+
+/docs/.vitepress/cache/
+/docs/.vitepress/dist/
+/docs/public/munus.svg
+/docs/public/openapi.json
+/docs/public/scalar.js
+/docs/_downloads.md
