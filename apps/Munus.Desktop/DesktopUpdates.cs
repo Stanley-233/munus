@@ -48,17 +48,7 @@ internal sealed class DesktopUpdates
 
     internal void Map(WebApplication app)
     {
-        var routes = app.MapGroup("/_munus/updates");
-        routes.AddEndpointFilter(async (ctx, next) =>
-        {
-            var request = ctx.HttpContext.Request;
-            var authority = $"127.0.0.1:{ctx.HttpContext.Connection.LocalPort}";
-            if (request.Host.Value != authority || (!HttpMethods.IsGet(request.Method) &&
-                request.Headers.Origin.ToString() != $"http://{authority}"))
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            ctx.HttpContext.Response.Headers.CacheControl = "no-store";
-            return await next(ctx);
-        });
+        var routes = DesktopWebHost.LocalRoutes(app, "/_munus/updates");
         routes.MapGet("", () => state);
         routes.MapPost("/check", () => CheckAsync(automatic: false));
         routes.MapPost("/download", DownloadAsync);

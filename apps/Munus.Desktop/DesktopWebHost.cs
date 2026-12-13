@@ -11,7 +11,7 @@ using Microsoft.Extensions.Hosting;
 internal static class DesktopWebHost
 {
     private const string DshSecretHeader = "x-munus-dsh-secret";
-    private const string DefaultMunusServerUrl = "http://127.0.0.1:5073";
+    private const string DefaultMunusServerUrl = "https://mun.bearingwall.top";
 
     private static readonly HashSet<string> HopByHopHeaders = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -58,7 +58,7 @@ internal static class DesktopWebHost
             throw new FileNotFoundException("The packaged Munus frontend is missing.", indexPath);
         }
 
-        var munusServerUri = ResolveTrustedServerUri();
+        var settings = new ServerSettings(DefaultMunusServerUrl);
         var listenPort = ResolveListenPort();
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
@@ -72,7 +72,7 @@ internal static class DesktopWebHost
 
         builder.Services.AddHttpClient("Munus.Server", client =>
         {
-            client.BaseAddress = munusServerUri;
+            client.BaseAddress = settings.Active;
             client.Timeout = TimeSpan.FromSeconds(30);
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
         {
@@ -101,6 +101,7 @@ internal static class DesktopWebHost
         lifetime.ApplicationStarted.Register(() => dshHost.EnsureStarted());
         lifetime.ApplicationStopping.Register(() => dshHost.Dispose());
         updates.Map(app);
+        settings.Map(app);
         lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => updates.CheckAsync(automatic: true)));
 
         app.UseWebSockets();
@@ -121,29 +122,20 @@ internal static class DesktopWebHost
         return app;
     }
 
-    private static Uri ResolveTrustedServerUri()
+    internal static Microsoft.AspNetCore.Routing.RouteGroupBuilder LocalRoutes(WebApplication app, string prefix)
     {
-        var configured = Environment.GetEnvironmentVariable("MUNUS_SERVER_URL")?.Trim();
-        if (string.IsNullOrEmpty(configured))
+        var routes = app.MapGroup(prefix);
+        routes.AddEndpointFilter(async (ctx, next) =>
         {
-            configured = Environment.GetEnvironmentVariable("Munus__ServerUrl")?.Trim();
-        }
-        if (string.IsNullOrEmpty(configured))
-        {
-            configured = DefaultMunusServerUrl;
-        }
-
-        if (!Uri.TryCreate(configured, UriKind.Absolute, out var parsed) ||
-            (parsed.Scheme != Uri.UriSchemeHttp && parsed.Scheme != Uri.UriSchemeHttps) ||
-            !string.IsNullOrEmpty(parsed.UserInfo) ||
-            !string.IsNullOrEmpty(parsed.Query) ||
-            !string.IsNullOrEmpty(parsed.Fragment))
-        {
-            throw new InvalidOperationException($"Invalid configured Munus server URL: '{configured}'.");
-        }
-
-        var authority = parsed.GetLeftPart(UriPartial.Authority);
-        return new Uri(authority);
+            var request = ctx.HttpContext.Request;
+            var authority = $"127.0.0.1:{ctx.HttpContext.Connection.LocalPort}";
+            if (request.Host.Value != authority || (!HttpMethods.IsGet(request.Method) &&
+                request.Headers.Origin.ToString() != $"http://{authority}"))
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            ctx.HttpContext.Response.Headers.CacheControl = "no-store";
+            return await next(ctx);
+        });
+        return routes;
     }
 
     private static int ResolveListenPort()

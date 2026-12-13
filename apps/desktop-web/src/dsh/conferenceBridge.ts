@@ -56,6 +56,9 @@ Object.assign(window, {
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    openServerSettings: import.meta.env.PROD
+      ? () => window.dispatchEvent(new Event('munus:server-settings'))
+      : undefined,
     open: () => window.dispatchEvent(new Event(accountEvent)),
     logout: () => window.dispatchEvent(new Event(logoutEvent)),
     openAdmin: () => window.dispatchEvent(new Event(adminEvent)),

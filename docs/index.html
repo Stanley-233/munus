@@ -15,20 +15,20 @@
 <a href="#help">06　更新与常见问题</a>
 </nav>
 <main>
-<small>模拟联合国工作台　/　v0.1.0</small>
+<small>模拟联合国工作台　/　v0.1.1</small>
 <h1>第一次使用 Munus</h1>
 <p>准备立场文件，只需安装桌面端并配置模型。收到会议邀请后，登录账号就能进入会议工作台。只有负责搭建会议服务的人需要下载 Server。</p>
 <h2 id="install">下载与安装</h2>
 <p>选择电脑的系统和处理器，点击下表中的链接下载桌面端。安装包已包含 Node.js。</p>
 <table>
 <tr><th>系统</th><th>桌面安装包</th></tr>
-<tr><td>Windows</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-win-x64.exe">x64 · EXE</a></td></tr>
-<tr><td>macOS</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-osx-arm64.pkg">Apple 芯片 · PKG</a>　<a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-osx-x64.pkg">Intel · PKG</a></td></tr>
-<tr><td>Linux</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-linux-x64.AppImage">x64 · AppImage</a>　<a href="https://github.com/Stanley-233/munus/releases/download/v0.1.0/Munus-Desktop-0.1.0-linux-arm64.AppImage">ARM64 · AppImage</a></td></tr>
+<tr><td>Windows</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.1/Munus-Desktop-0.1.1-win-x64.exe">x64 · EXE</a></td></tr>
+<tr><td>macOS</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.1/Munus-Desktop-0.1.1-osx-arm64.pkg">Apple 芯片 · PKG</a>　<a href="https://github.com/Stanley-233/munus/releases/download/v0.1.1/Munus-Desktop-0.1.1-osx-x64.pkg">Intel · PKG</a></td></tr>
+<tr><td>Linux</td><td><a href="https://github.com/Stanley-233/munus/releases/download/v0.1.1/Munus-Desktop-0.1.1-linux-x64.AppImage">x64 · AppImage</a>　<a href="https://github.com/Stanley-233/munus/releases/download/v0.1.1/Munus-Desktop-0.1.1-linux-arm64.AppImage">ARM64 · AppImage</a></td></tr>
 </table>
 <p>Windows 需要 WebView2。Mac 用户可在「关于本机」查看芯片。Linux 需要 GTK 3、WebKitGTK 4.1、libnotify 和 FUSE。在下载目录中运行以下命令启动 x64 版，ARM64 用户请将 x64 换成 arm64。</p>
-<pre>chmod +x Munus-Desktop-0.1.0-linux-x64.AppImage
-./Munus-Desktop-0.1.0-linux-x64.AppImage</pre>
+<pre>chmod +x Munus-Desktop-0.1.1-linux-x64.AppImage
+./Munus-Desktop-0.1.1-linux-x64.AppImage</pre>
 <h2 id="prepare">准备会议资料</h2>
 <ol><li>打开桌面端，在模型设置中选择可用的模型。使用远程服务时需要联网。离线处理文件时，请先启动本地模型服务。</li>
 <li>选择存放会议资料的文件夹，放入要对比的两份草案，开启本地对话。</li>
@@ -47,7 +47,8 @@
 <blockquote>请起草两轮预算磋商计划。第一轮给代表 10 分钟提交预算案，第二轮由主席手动推进，只接受修正案。列出每轮代表在概览中应看到的任务。</blockquote>
 <p>需要重复某个阶段时，可指定总轮数，或持续循环到主席手动跳出。集中批改时可暂停指令提交，结束后记得恢复。有批改权限的成员可在对话中询问「本会期还有多少条关于预算的指令待批？」</p>
 <h2 id="server">部署会议服务</h2>
-<p>从<a href="https://github.com/Stanley-233/munus/releases/tag/v0.1.0">发布页</a>下载匹配架构的 <code>Munus-Server</code> 压缩包。以下是 Linux 本机试运行示例。在解压目录中执行，另开终端检查服务状态。</p>
+<p>正式版默认连接 <code>https://mun.bearingwall.top</code>。使用自建服务时，在侧栏「更多 → 会议服务器设置」填写 HTTPS 地址，点击「测试连接」，保存并重启后重新登录。本机试运行可填写 <code>http://127.0.0.1:5073</code>。如需切回默认服务，点击「恢复默认」并保存。</p>
+<p>从<a href="https://github.com/Stanley-233/munus/releases/tag/v0.1.1">发布页</a>下载匹配架构的 <code>Munus-Server</code> 压缩包。以下是 Linux 本机试运行示例。在解压目录中执行，另开终端检查服务状态。</p>
 <pre>export Munus__DataDirectory="$HOME/munus-data"
 export ASPNETCORE_URLS=http://127.0.0.1:5073
 ./Munus.Server</pre>

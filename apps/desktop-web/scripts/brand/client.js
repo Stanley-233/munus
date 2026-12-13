@@ -1,7 +1,7 @@
 window.__ModuleLoader__.load({
   id: 'munus-workbench-brand',
   factory(require) {
-    const { createElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = require('react')
+    const { Fragment, createElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = require('react')
     const { Menu, MenuItemButton, IconDownloadOutlineRegular, IconChevronsUpDownOutlineRegular, IconUserOutlineRegular, IconSettingsOutlineRegular, IconGlobeOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
     return {
       inject: ['slots'],
@@ -26,7 +26,16 @@ window.__ModuleLoader__.load({
         register('sidebar.brand.mark', mark)
         register('conversation.hero.brand.mark', mark)
         register('sidebar.brand.name', () => 'Munus')
-        register('sidebar.panellist.actions', function DesktopUpdateItem() {
+        const conference = window.munusConference
+        register('sidebar.panellist.actions', function DesktopActions() {
+          return createElement(Fragment, null,
+            conference?.openServerSettings && createElement(MenuItemButton, {
+              icon: createElement(IconGlobeOutlineRegular, { size: 16 }),
+              onSelect: conference.openServerSettings,
+            }, '会议服务器设置'),
+            createElement(DesktopUpdateItem))
+        })
+        function DesktopUpdateItem() {
           const [state, setState] = useState(null)
           const [checked, setChecked] = useState(false)
           const [requestFailed, setRequestFailed] = useState(false)
@@ -72,8 +81,7 @@ window.__ModuleLoader__.load({
               finally { pending.current = false }
             },
           }, requestFailed ? '连接失败，重新尝试' : (retry[error] ?? labels[phase]))
-        })
-        const conference = window.munusConference
+        }
         if (!conference) return
         function accountButton(wide, label, props) {
           return createElement('button', {
