@@ -18,10 +18,20 @@
 .VPHero .text { font-size: clamp(28px, 4vw, 48px); letter-spacing: .015em; }
 .VPHero .tagline { text-wrap: balance; max-width: 26em; font-size: 19px; line-height: 1.7; }
 .VPHero .image-src { width: 95%; max-width: 460px; max-height: 100%; }
-.VPFeature .title { font-size: 18px; }
-.VPFeature .details { line-height: 1.9; }
 .vp-doc p, .vp-doc li { line-height: 1.9; }
 @media (max-width: 959px) {
   .VPHero .tagline { margin: auto; font-size: 16px; }
   .VPHero .image-src { max-width: 300px; }
 }
+.vp-doc img[src*="/guide/"] {
+  margin: 20px auto 32px;
+  max-height: 620px;
+  object-fit: contain;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 10px;
+}
+.VPHome .vp-doc { max-width: 850px; margin: 0 auto; }
+.manual-paths { margin: 24px 0; border-block: 1px solid var(--vp-c-divider); }
+.manual-paths p { margin: 0; }
+.manual-paths a { display: block; text-decoration: none; padding: 12px 0; }
+.manual-paths p + p { border-top: 1px solid var(--vp-c-divider); }

@@ -5,7 +5,7 @@ const base = '/munus/'
 
 export default defineConfig({
   title: 'Munus',
-  description: '模拟联合国工作台中文手册，涵盖资料准备、代表参会、主席团办会和会议服务部署。',
+  description: '以古巴导弹危机为例，学习在 Munus 中编排回合、提交指令和分发非对称消息。',
   lang: 'zh-CN',
   base,
   head: [['link', { rel: 'icon', href: base + 'munus.svg' }]],
@@ -21,12 +21,13 @@ export default defineConfig({
     sidebar: [
       { text: '开始使用', items: [
         { text: '下载与安装', link: '/guide/install' },
-        { text: '用 AI 准备资料', link: '/assistant/' },
+        { text: '跟着示例走一回合', link: '/guide/first-round' },
+        { text: '会前准备', link: '/assistant/' },
         { text: '更新与常见问题', link: '/guide/help' },
       ] },
       { text: '会议工作台', items: [
         { text: '代表参会', link: '/delegate/' },
-        { text: '主席团办会', link: '/chair/' },
+        { text: '学团办会', link: '/chair/' },
         { text: '系统管理', link: '/admin/' },
       ] },
       { text: '部署与开发', items: [
