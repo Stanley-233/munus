@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { withBase } from 'vitepress'
 import { chapters } from '../manual'
+import Assembly from './Assembly.vue'
 
 function page(link: string) {
   return withBase(link.endsWith('/') ? link : link + '.html')
@@ -10,8 +11,11 @@ function page(link: string) {
 <template>
   <main class="manual-index">
     <header class="frontispiece">
-      <span>模拟联合国联动危机会议</span>
-      <h1>Munus 用户手册</h1>
+      <div class="cover-title">
+        <p>模拟联合国危机联动会议</p>
+        <h1>Munus <span>用户手册</span></h1>
+      </div>
+      <Assembly />
     </header>
 
     <nav aria-label="快速开始" class="start-list">

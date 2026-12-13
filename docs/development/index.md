@@ -1,4 +1,4 @@
-# 本地开发
+# 运行开发环境
 
 准备 .NET 10 SDK、Node.js 26 和 pnpm 12.8.1。版本以仓库的 `global.json`、`.nvmrc` 和 `package.json` 为准。以下命令均在仓库根目录执行。
 

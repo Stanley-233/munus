@@ -51,29 +51,51 @@ html:has(.viewer[open]) { overflow: hidden; }
   margin: 0 auto;
   padding: 34px 44px 56px;
 }
-.frontispiece { text-align: center; padding: 12px 0 36px; }
-.frontispiece span {
+.frontispiece {
+  display: grid;
+  grid-template-columns: 45fr 55fr;
+  align-items: center;
+  padding: 6px 0 32px;
+}
+.cover-title { padding: 0 0 10px 5%; }
+.cover-title p {
   display: inline-flex;
   align-items: center;
-  gap: 18px;
+  gap: 16px;
   color: var(--brass);
   font-size: 15px;
   font-weight: 600;
-  letter-spacing: .25em;
+  letter-spacing: .2em;
 }
-.frontispiece span::before, .frontispiece span::after {
+.cover-title p::before {
   content: "";
   background: var(--brass);
   height: 1px;
-  width: 52px;
+  width: 44px;
 }
-.frontispiece h1 {
-  font-size: clamp(36px, 4vw, 54px);
-  line-height: 1.35;
-  letter-spacing: .045em;
+.cover-title h1 {
+  font-size: clamp(64px, 8.5vw, 100px);
+  letter-spacing: -.045em;
+  line-height: 1.16;
   color: var(--ink);
-  font-weight: 750;
-  margin: 12px 0 0;
+  font-weight: 680;
+  margin: 14px 0 0 -.035em;
+}
+.cover-title h1 span {
+  display: block;
+  font-size: .43em;
+  letter-spacing: .18em;
+  font-weight: 640;
+  margin: .4em 0 0 .12em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .cover-title p, .cover-title h1 {
+    animation: reveal-title .72s cubic-bezier(.22, 1, .36, 1) backwards;
+  }
+  .cover-title h1 { animation-delay: .08s; }
+  @keyframes reveal-title {
+    from { opacity: 0; transform: translateY(9px); }
+  }
 }
 .manual-index a { color: var(--vp-c-text-1); transition: color .15s; }
 .manual-index a:hover { color: var(--vp-c-brand-1); text-decoration: underline; text-underline-offset: 5px; }
@@ -141,16 +163,21 @@ html:has(.viewer[open]) { overflow: hidden; }
 .vp-doc p, .vp-doc li, .vp-doc h1 { overflow-wrap: anywhere; }
 .vp-doc :not(pre) > code { overflow-wrap: anywhere; }
 @media (max-width: 959px) {
+  .cover-title { padding-left: 0; }
+  .cover-title p { letter-spacing: .12em; font-size: 14px; gap: 10px; }
+  .cover-title p::before { width: 26px; }
   .contents { grid-template-columns: 1fr 1fr; }
   .start-list { display: grid; grid-template-columns: repeat(3, 1fr); }
   .start-list h2 { grid-column: 1/-1; }
 }
 @media (max-width: 639px) {
   .manual-index { padding: 18px 22px 40px; }
-  .frontispiece { padding-bottom: 26px; }
-  .frontispiece span { font-size: 13px; gap: 12px; letter-spacing: .16em; }
-  .frontispiece span::before, .frontispiece span::after { width: 22px; }
-  .frontispiece h1 { font-size: clamp(27px, 8vw, 35px); }
+  .frontispiece { grid-template-columns: 1fr; gap: 15px; padding: 0 0 26px; text-align: center; }
+  .cover-title { padding: 0; }
+  .cover-title p { font-size: 13px; letter-spacing: .16em; }
+  .cover-title p::after { content: ""; width: 26px; height: 1px; background: var(--brass); }
+  .cover-title h1 { font-size: clamp(30px, 8.7vw, 44px); letter-spacing: 0; margin: 8px 0 0; }
+  .cover-title h1 span { display: inline; font-size: .9em; letter-spacing: .035em; margin: 0; }
   .start-list { grid-template-columns: repeat(2, 1fr); gap: 4px 12px; }
   .start-list h2 { margin-bottom: 4px; }
   .start-list a { padding: 7px 0; }
