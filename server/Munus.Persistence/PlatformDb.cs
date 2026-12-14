@@ -24,6 +24,8 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
     public DbSet<ConferenceMessage> Messages => Set<ConferenceMessage>();
     public DbSet<MessageRecipient> MessageRecipients => Set<MessageRecipient>();
     public DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    public DbSet<InstanceEvent> InstanceEvents => Set<InstanceEvent>();
+    public DbSet<PluginSetting> PluginSettings => Set<PluginSetting>();
 
     public async Task AdmitMemberAsync(Guid workspaceId, Guid userId, CancellationToken ct)
     {
@@ -46,6 +48,9 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
         base.OnModelCreating(builder);
         ConferenceSchema.Configure(builder);
         ConferenceDesignSchema.Configure(builder);
+        builder.Entity<InstanceEvent>().HasOne<Account>().WithMany().HasForeignKey(e => e.ActorId)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.Entity<PluginSetting>().HasKey(p => p.Key);
         builder.Entity<RoundSchedule>(entity =>
         {
             entity.HasOne<Workspace>().WithMany().HasForeignKey(r => r.ConferenceId);
@@ -113,6 +118,12 @@ public sealed class Account : IdentityUser<Guid>
 {
     public bool IsInstanceAdministrator { get; set; }
     public bool MustChangePassword { get; set; }
+}
+
+public sealed record InstanceEvent(long Id, Guid ActorId, string Action, string Target, long OccurredAt);
+public sealed record PluginSetting(string Key)
+{
+    public bool Enabled { get; set; }
 }
 
 public sealed record Session(string TokenHash, Guid UserId, long ExpiresAt)

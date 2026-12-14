@@ -1,6 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
 
   <ItemGroup>
+    <EmbeddedResource Include="Admin\*" LogicalName="Admin.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\brand\Lockup\Munus-Light.svg" LogicalName="Admin.brand.svg" />
+    <EmbeddedResource Include="..\..\assets\brand\Lockup\Munus-Dark.svg" LogicalName="Admin.brand-dark.svg" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15" PrivateAssets="all" />
     <PackageReference Include="Scalar.AspNetCore" Version="3.4.3" />

@@ -20,7 +20,9 @@ $env:Munus__Bootstrap__Password = Read-Host 'Munus 管理员密码' -MaskInput
 dotnet run --project server/Munus.Server
 ```
 
-只要数据库中还没有实例管理员，就可以在下次启动时初始化，即使已有普通账号。数据库已有实例管理员时，服务会跳过初始化，部署环境可移除这两个变量。登录桌面端后，从左栏「系统管理」进入独立管理页，通过「返回工作台」回到会话。[初始化逻辑](../Munus.Identity/IdentityModule.cs)
+只要数据库中还没有实例管理员，就可以在下次启动时初始化，即使已有普通账号。数据库已有实例管理员时，服务会跳过初始化，部署环境可移除这两个变量。浏览器打开 [系统管理](http://127.0.0.1:5073/admin/) 后使用实例管理员账号登录。[初始化逻辑](../Munus.Identity/IdentityModule.cs)
+
+后台页面位于 [Admin](Admin/)，作为嵌入资源随服务发布，修改后重新构建 Server。反向代理需转发 `/admin`、`/admin/*` 与 `/api/*`。实例管理 API 统一校验实例管理员权限，详见[工作区管理](../Munus.Workspaces/AGENTS.md#实例管理)。
 
 ## 批量注册额度
 

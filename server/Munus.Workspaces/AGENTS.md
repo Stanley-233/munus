@@ -45,6 +45,9 @@
 | 方法和路径（相对于 `/api/v1`） | 行为 |
 | --- | --- |
 | `GET /admin/directory` | 查看全服账号、会议和有效的成员关系。 |
+| `GET /admin/plugins`、`PUT /admin/plugins/{key}` | 列出已注册的内置插件，提交 `{"enabled":true}` 启用，传 `false` 停用。状态存入实例数据库。 |
+| `GET /admin/audit` | 查询实例管理员登录、退出、开户、建会、成员调动和插件启停记录。 |
+| `GET /admin/audit/conferences` | 启用 `conference-audit` 后可跨会议查询操作摘要，可传 `workspaceId`。两种日志均支持 `actorId`、`action`、`beforeId`、`limit`（1–200，默认 50）。 |
 | `POST /admin/users`、`POST /admin/workspaces` | 使用 `username`、`password` 创建普通账号，或用 `name`、`ownerId` 代建会议。 |
 | `POST /admin/users/{userId}/placement` | 传 `toWorkspaceId` 分配会议。另传 `fromWorkspaceId` 可调动成员，调动来源会议所有者时还需传入本会另一成员的 `successorId`。 |
 

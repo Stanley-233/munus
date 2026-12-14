@@ -2,7 +2,7 @@ window.__ModuleLoader__.load({
   id: 'munus-workbench-brand',
   factory(require) {
     const { Fragment, createElement, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } = require('react')
-    const { Menu, MenuItemButton, IconDownloadOutlineRegular, IconChevronsUpDownOutlineRegular, IconUserOutlineRegular, IconSettingsOutlineRegular, IconGlobeOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+    const { Menu, MenuItemButton, IconDownloadOutlineRegular, IconChevronsUpDownOutlineRegular, IconUserOutlineRegular, IconGlobeOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -231,7 +231,6 @@ window.__ModuleLoader__.load({
               state?.unread > 0 && createElement('span', { className: 'meeting-unread-dot', 'aria-label': `${state.unread} 条未读`, role: 'img' }))
           }
           panel('munus-conference', '会议工作台', 20, ConferenceIcon, Boolean, conference.openConference)
-          panel('munus-admin', '系统管理', 21, IconSettingsOutlineRegular, state => state?.isInstanceAdministrator, conference.openAdmin)
         })
         ctx.inject(['inputTriggers'], scope => {
           const source = {

@@ -1,0 +1,96 @@
+:root {
+  color-scheme: light dark;
+  --paper: light-dark(#fcfaf7, #171513);
+  --panel: light-dark(#fff, #201e1b);
+  --ink: light-dark(#28211d, #f4eee6);
+  --muted: light-dark(#70655e, #bcb0a6);
+  --line: light-dark(#dfd8ce, #433c37);
+  --soft: light-dark(#f4f0ea, #2a2522);
+  --accent: light-dark(#a43c2d, #ed997b);
+  --serif: 'Songti SC', 'Noto Serif CJK SC', 'SimSun', serif;
+  font: 15px/1.6 system-ui, 'Microsoft YaHei', sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+}
+* { box-sizing: border-box }
+body, h1, h2, p { margin: 0 }
+[hidden], [role=alert]:empty { display: none !important }
+header, #operator, nav, .tools, .title, .actions, #pagination { display: flex; align-items: center; gap: 14px }
+header {
+  height: 72px;
+  padding-inline: max(5vw, (100% - 1160px) / 2);
+  border-bottom: 1px solid var(--line);
+}
+header img { display: block }
+header span { padding-left: 14px; border-left: 1px solid var(--line); color: var(--muted) }
+#operator { margin-left: auto; min-width: 0 }
+#operator strong { overflow: hidden; text-overflow: ellipsis }
+main { width: min(90%, 1160px); margin: 32px auto 64px }
+h1, h2 { font: bold 28px/1.4 var(--serif); overflow-wrap: anywhere }
+h2 { font-size: 22px }
+p { color: var(--muted); overflow-wrap: anywhere }
+button, input, select {
+  font: inherit; color: inherit; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 6px;
+  min-height: 38px; padding: 6px 12px; min-width: 0;
+}
+button { cursor: pointer; white-space: nowrap; min-width: fit-content }
+button:hover { background: var(--soft) }
+button:disabled { cursor: default; opacity: .5 }
+.primary { background: var(--accent); color: var(--panel); border-color: transparent; font-weight: 600; padding-inline: 20px }
+.primary:hover { background: var(--accent); filter: brightness(.9) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+nav { gap: clamp(18px,4vw,48px); border-bottom: 1px solid var(--line) }
+nav a { text-decoration: none; font-size: 16px; padding-block: 8px 14px; color: var(--muted); white-space: nowrap; border-bottom: 2px solid transparent }
+nav a[aria-current], nav a:hover { color: var(--accent) }
+nav a[aria-current] { border-color: currentColor; font-weight: 600 }
+small { font-weight: 400; font-variant-numeric: tabular-nums; color: var(--muted) }
+.title { justify-content: space-between; margin: 36px 0 22px }
+.tools { flex-wrap: wrap; gap: 10px; margin-bottom: 18px }
+.tools select, .tools input { max-width: 240px }
+#refresh { margin-left: auto }
+#results { overflow-x: auto }
+table { width: 100%; border-collapse: collapse; font-size: 14px }
+th, td { padding: 14px 16px; text-align: left; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; min-width: 105px }
+th { background: var(--soft); font-weight: 500; color: var(--muted); white-space: nowrap }
+th:last-child, td:last-child { text-align: right }
+td:first-child { min-width: 150px; font-weight: 500; font-variant-numeric: tabular-nums }
+td small { display: block }
+tbody tr:hover { background: var(--soft) }
+td button { padding: 2px 0; min-height: 30px; color: var(--accent); background: transparent; border: 0 }
+td button:hover { text-decoration: underline }
+#results p { padding: 40px; text-align: center }
+#pagination { justify-content: center; margin-top: 20px }
+#login, dialog {
+  background: var(--panel); border-radius: 12px; color: inherit;
+  padding: clamp(22px, 4vw, 36px); border: 1px solid var(--line);
+  width: min(100%, 420px);
+}
+#login { margin: 10vh auto }
+#server { margin-top: -12px }
+form, #fields { display: grid; gap: 20px }
+label { display: grid; gap: 6px; font-size: 14px; min-width: 0 }
+label input, label select { width: 100%; height: 42px }
+dialog::backdrop { background: #20181260 }
+.actions { justify-content: flex-end }
+[role=alert] { color: var(--accent) }
+#notice { margin-bottom: 16px }
+@media (max-width: 620px) {
+  header { height: 60px; gap: 8px }
+  header img { width: 96px; height: auto }
+  header span { font-size: 13px; padding-left: 8px; white-space: nowrap }
+  #operator strong, nav small { display: none }
+  nav { justify-content: space-between; gap: 0 }
+  nav a { font-size: 15px }
+  .tools select, .tools input { flex: 1 1 145px; max-width: 100% }
+  .title { margin-top: 24px }
+  table, tbody, tr { display: block }
+  thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  tr { padding-block: 12px; border-top: 1px solid var(--line) }
+  td, td:last-child {
+    display: grid; grid-template-columns: 7em 1fr; align-items: baseline; padding: 4px 0;
+    text-align: left; border: 0;
+  }
+  td::before { content: attr(data-label); color: var(--muted); font-weight: 400 }
+  td button { justify-self: start }
+}

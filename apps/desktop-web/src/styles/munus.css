@@ -353,7 +353,7 @@ body {
 }
 
 /* Munus owns these surfaces, including dialogs rendered outside the workbench. */
-:is(.meeting-app, .meeting-dialog, .munus-admin, .munus-admin-dialog) select:where(:not([multiple], [size])) {
+:is(.meeting-app, .meeting-dialog) select:where(:not([multiple], [size])) {
   & option { background: var(--munus-bg-base); color: var(--munus-text-primary); }
 
   @supports (appearance: base-select) {

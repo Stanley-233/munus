@@ -66,7 +66,7 @@ const actionLabels: Record<string, string> = {
   'member.group-added': '加入用户组', 'member.group-removed': '移出用户组', 'group.created': '创建用户组',
   'group.updated': '更新用户组', 'group.deleted': '删除用户组', 'invitation.created': '创建邀请', 'invitation.revoked': '撤销邀请',
 }
-const sourceLabels: Record<string, string> = { system: '系统', ui: '桌面端', agent: 'Agent', api: 'API' }
+const sourceLabels: Record<string, string> = { system: '系统', ui: '桌面端', agent: 'Agent', api: 'API', admin: '系统管理' }
 const auditPageSize = 30
 
 export function Audit({ api }: { api: ConferenceApi }) {

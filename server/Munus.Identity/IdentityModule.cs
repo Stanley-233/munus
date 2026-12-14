@@ -130,6 +130,9 @@ public static class IdentityModule
         var token = SecretToken.Create();
         var expiresAt = clock.GetUtcNow().AddHours(12);
         db.Sessions.Add(new Session(SecretToken.Hash(token), account.Id, expiresAt.ToUnixTimeSeconds()));
+        if (account.IsInstanceAdministrator)
+            db.InstanceEvents.Add(new(0, account.Id, "administrator.login", account.UserName!,
+                clock.GetUtcNow().ToUnixTimeMilliseconds()));
         await db.SaveChangesAsync(cancellationToken);
         var session = new SessionResponse(token, expiresAt,
             new AccountResponse(account.Id, account.UserName!, account.IsInstanceAdministrator));
@@ -195,10 +198,18 @@ public static class IdentityModule
         return TypedResults.Created("/api/v1/auth/me", session);
     }
 
-    private static async Task<NoContent> LogoutAsync(HttpContext http, PlatformDb db, CancellationToken ct)
+    private static async Task<NoContent> LogoutAsync(HttpContext http, PlatformDb db, TimeProvider clock, CancellationToken ct)
     {
         var tokenHash = http.User.FindFirstValue(SessionAuthenticationHandler.SessionClaim);
-        await db.Sessions.Where(session => session.TokenHash == tokenHash).ExecuteDeleteAsync(ct);
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        var removed = await db.Sessions.Where(session => session.TokenHash == tokenHash).ExecuteDeleteAsync(ct);
+        if (removed > 0 && http.User.HasClaim(c => c.Type == InstanceAdministrator))
+        {
+            db.InstanceEvents.Add(new(0, http.User.UserId(), "administrator.logout", http.User.Identity!.Name!,
+                clock.GetUtcNow().ToUnixTimeMilliseconds()));
+            await db.SaveChangesAsync(ct);
+        }
+        await transaction.CommitAsync(ct);
         WindowSession.Forget(http);
         return TypedResults.NoContent();
     }

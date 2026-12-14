@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>系统管理 · Munus</title>
+  <link rel="stylesheet" href="/admin/admin.css">
+  <script type="module" src="/admin/admin.js"></script>
+</head>
+<body>
+  <header>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="/admin/brand-dark.svg">
+      <img src="/admin/brand.svg" width="120" height="23" alt="Munus"></picture>
+    <span>系统管理</span>
+    <div id="operator" hidden><strong></strong><button id="logout">退出登录</button></div>
+  </header>
+  <main>
+    <form id="login" hidden>
+      <h1>管理员登录</h1>
+      <p id="server"></p>
+      <label>用户名<input required name="username" maxlength="64" autocomplete="username"></label>
+      <label>密码<input required name="password" type="password" maxlength="256" autocomplete="current-password"></label>
+      <p role="alert"></p>
+      <button class="primary">登录</button>
+    </form>
+    <section id="console" hidden>
+      <nav aria-label="系统管理">
+        <a href="#meetings">会议 <small></small></a>
+        <a href="#users">用户 <small></small></a>
+        <a href="#plugins">插件管理</a>
+        <a href="#audit">日志审计</a>
+      </nav>
+      <div class="title">
+        <h1></h1>
+        <button id="create" class="primary" hidden></button>
+      </div>
+      <div class="tools">
+        <input id="search" type="search" hidden>
+        <select id="scope" aria-label="日志范围" hidden>
+          <option value="instance">实例操作</option>
+          <option value="conferences">会议操作</option>
+        </select>
+        <select id="workspace" aria-label="选择会议" hidden></select>
+        <select id="actor" aria-label="操作账号" hidden></select>
+        <select id="action" aria-label="操作类型" hidden></select>
+        <button id="refresh">刷新</button>
+      </div>
+      <p id="notice" role="alert"></p>
+      <div id="results" aria-live="polite"></div>
+      <div id="pagination" hidden>
+        <button id="prev">上一页</button><span></span><button id="next">下一页</button>
+      </div>
+    </section>
+  </main>
+  <dialog aria-labelledby="dialog-title">
+    <form id="editor">
+      <h2 id="dialog-title"></h2>
+      <div id="fields"></div>
+      <p role="alert"></p>
+      <div class="actions"><button type="button" id="cancel">取消</button><button class="primary" id="save">保存</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

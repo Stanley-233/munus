@@ -576,6 +576,8 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     const placement = adminBase + '/users/' + alice.user.id + '/placement'
     for (const [method, route, body] of [
       ['GET', '/directory'], ['POST', '/users', { username: 'extra', password }],
+      ['GET', '/plugins'], ['PUT', '/plugins/conference-audit', { enabled: true }],
+      ['GET', '/audit'], ['GET', '/audit/conferences'],
       ['POST', '/workspaces', { name: 'Other', ownerId: alice.user.id }],
       ['POST', '/users/' + alice.user.id + '/placement', { toWorkspaceId: other.id }],
     ]) {
@@ -618,6 +620,40 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     await request(admin, 'POST', placement, { fromWorkspaceId: own.id, toWorkspaceId: other.id, successorId: bob.user.id }, 204)
     assert.equal((await request(bob.accessToken, 'GET', '/workspaces/' + own.id)).isOwner, true)
     await request(delegate, 'GET', '/workspaces/' + own.id, undefined, 403)
+  })
+  await t.test('embedded admin site, plugin enforcement and isolated audit logs', async () => {
+    for (const path of ['/admin', '/admin/', '/admin/admin.css', '/admin/admin.js', '/admin/brand.svg', '/admin/brand-dark.svg']) {
+      const response = await fetch(url + path)
+      assert.equal(response.status, 200, path)
+      assert.ok((await response.text()).length > 100, path)
+    }
+    const plugin = '/admin/plugins/conference-audit'
+    const audit = '/admin/audit/conferences'
+    const enabled = async () => (await request(admin, 'GET', '/admin/plugins')).find(p => p.key === 'conference-audit').enabled
+    assert.equal(await enabled(), false)
+    await request(admin, 'GET', audit, undefined, 403)
+    await request(admin, 'PUT', '/admin/plugins/unknown', { enabled: true }, 404)
+    await request(admin, 'PUT', plugin, {}, 400)
+    await request(admin, 'PUT', plugin, { enabled: true }, 204)
+    await request(admin, 'PUT', plugin, { enabled: true }, 204)
+    assert.equal(await enabled(), true)
+    await request(delegate, 'GET', audit, undefined, 403)
+    const filtered = await request(admin, 'GET', audit + '?workspaceId=' + conference.id + '&action=member.moved-out')
+    assert.ok(filtered.some(row => row.targetId === alice.user.id && row.source === 'admin'))
+    assert.ok(filtered.every(row => row.conferenceId === conference.id && !('detailsJson' in row)))
+    await request(admin, 'PUT', plugin, { enabled: false }, 204)
+    await request(admin, 'GET', audit, undefined, 403)
+    assert.ok((await request(admin, 'GET', base + '/audit')).length > 0)
+    const records = await request(admin, 'GET', '/admin/audit?actorId=' + chair.user.id)
+    assert.equal(records.filter(r => r.action === 'plugin.enabled').length, 1)
+    assert.ok(records.some(r => r.action === 'account.created' && r.target === 'staff'))
+    assert.ok(records.some(r => r.action === 'conference.owner-transferred'))
+    assert.ok(records.some(r => r.action === 'member.moved'))
+    assert.ok(records.every(r => r.actorId === chair.user.id))
+    assert.ok(!JSON.stringify(records).includes(password))
+    const next = await request(admin, 'GET', '/admin/audit?limit=1&beforeId=' + records[0].id)
+    assert.deepEqual(next, records.slice(1, 2))
+    await request(admin, 'GET', '/admin/audit?limit=201', undefined, 400)
   })
   await t.test('shared invitations consume one use per successful admission and stop at the limit', async () => {
     const workspace = await request(admin, 'POST', '/workspaces', { name: 'Shared invites' }, 201)

@@ -10,8 +10,7 @@ import type {
 import { AuthScreen } from './components/AuthScreen.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
 import { ConferenceInbox } from './components/conference/ConferenceInbox.tsx'
-import { accountEvent, adminEvent, conferenceEvent, getMeetingLayout, logoutEvent, publishConference, showMeetingContent } from './dsh/conferenceBridge.ts'
-import { InstanceAdmin } from './components/InstanceAdmin.tsx'
+import { accountEvent, conferenceEvent, getMeetingLayout, logoutEvent, publishConference, showMeetingContent } from './dsh/conferenceBridge.ts'
 import { bindInstructionTools } from './dsh/instructionTools.ts'
 
 function readInviteTokenFromLocation(): string {
@@ -30,7 +29,7 @@ function clearInviteQueryParam(): void {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-type Surface = 'chat' | 'conference' | 'admin'
+type Surface = 'chat' | 'conference'
 function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface: (next: Surface) => void }) {
   const client = useMemo(() => MunusClient.forWindow(), [])
   const [pendingInviteToken, setPendingInviteToken] = useState<string>(() => readInviteTokenFromLocation())
@@ -89,7 +88,6 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
   useLayoutEffect(() => {
     publishConference(user ? {
       username: user.username,
-      isInstanceAdministrator: user.isInstanceAdministrator,
       workspace: workspace && activeAccess ? {
         id: workspace.id, name: workspace.name,
         role: activeAccess.isOwner ? '所有者' : activeAccess.isPermissionAdministrator ? '权限管理员' : '成员',
@@ -233,7 +231,6 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
       setSurface('conference')
       void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。')))
     }
-    const admin = () => setSurface('admin')
     const logout = () => {
       const revoke = client.logout()
       clearAuthenticatedState(null)
@@ -242,11 +239,9 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
     }
     window.addEventListener(logoutEvent, logout)
     window.addEventListener(conferenceEvent, meeting)
-    if (user.isInstanceAdministrator) window.addEventListener(adminEvent, admin)
     return () => {
       window.removeEventListener(logoutEvent, logout)
       window.removeEventListener(conferenceEvent, meeting)
-      window.removeEventListener(adminEvent, admin)
     }
   }, [user, setSurface, handleRefreshWorkspaces, client, clearAuthenticatedState])
 
@@ -270,10 +265,6 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
   const inboxWorkspace = activeAccess ? activeWorkspaceId : null
   return <ConferenceInbox key={user.id + '/' + inboxWorkspace} client={client} userId={user.id} workspaceId={inboxWorkspace}
     onForbidden={() => { setAccessRecord(null); void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))) }}>
-    {surface === 'admin' && user.isInstanceAdministrator && <InstanceAdmin client={client} user={user} onBack={() => {
-      back('系统管理')
-      void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。')))
-    }} />}
     {surface === 'conference' && <WorkbenchShell
       onClose={() => {
         if (getMeetingLayout().content) showMeetingContent(false)

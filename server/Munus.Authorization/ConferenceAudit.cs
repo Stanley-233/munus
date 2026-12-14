@@ -11,7 +11,8 @@ public sealed class ConferenceAudit(PlatformDb db, TimeProvider clock, IHttpCont
         Guid? relatedId = null, object? details = null, Guid? joiningAccountId = null)
     {
         var http = context.HttpContext!;
-        var source = http.Request.Headers["X-Munus-Client"].ToString() switch
+        var source = http.Request.Path.StartsWithSegments("/api/v1/admin") ? "admin" :
+            http.Request.Headers["X-Munus-Client"].ToString() switch
         {
             "agent" => "agent",
             "ui" => "ui",

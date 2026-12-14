@@ -14,6 +14,7 @@ builder.Services.AddOpenApi(SessionOpenApi.DescribeSessionAuthentication);
 builder.Services.AddProblemDetails();
 builder.Services.AddMunusIdentity();
 builder.Services.AddWorkspaceAuthorization();
+builder.Services.AddInstanceAdministration();
 builder.Services.AddConferencePermissions();
 builder.Services.AddTimelinePermissions();
 builder.Services.AddConferenceRounds();
@@ -30,6 +31,7 @@ builder.Services.AddDbContext<PlatformDb>(options => options.UseSqlite(connectio
 
 var app = builder.Build();
 app.Services.GetRequiredService<PermissionCatalog>();
+app.Services.GetRequiredService<PluginCatalog>();
 
 Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
 await using (var scope = app.Services.CreateAsyncScope())
@@ -52,6 +54,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapGet("/api/health", () => TypedResults.Ok(new HealthResponse("ok")));
+app.MapAdminPage();
 
 var api = app.MapGroup("/api/v1");
 api.MapInstanceAdminEndpoints();

@@ -108,8 +108,3 @@ export interface ProblemDetails {
   code?: string
   errors?: Record<string, string[]>
 }
-export interface AdminDirectory {
-  users: AccountResponse[]
-  workspaces: { id: string; name: string; ownerId: string }[]
-  memberships: { userId: string; workspaceId: string }[]
-}

@@ -3,7 +3,6 @@
 export interface ConferenceSnapshot {
   unread?: number
   username: string
-  isInstanceAdministrator: boolean
   workspace: { id: string; name: string; role: string } | null
 }
 
@@ -25,7 +24,6 @@ export function publishInboxCount(workspaceId: string, unread: number) {
 
 export const accountEvent = 'munus:open-account'
 export const logoutEvent = 'munus:logout'
-export const adminEvent = 'munus:open-admin'
 export const conferenceEvent = 'munus:open-conference'
 
 // The desktop and the DSH plugin run separate React roots. Only the native
@@ -61,7 +59,6 @@ Object.assign(window, {
       : undefined,
     open: () => window.dispatchEvent(new Event(accountEvent)),
     logout: () => window.dispatchEvent(new Event(logoutEvent)),
-    openAdmin: () => window.dispatchEvent(new Event(adminEvent)),
     openConference: () => window.dispatchEvent(new Event(conferenceEvent)),
     attachLayout(center: HTMLElement, select: (business: boolean) => void) {
       navigate = select

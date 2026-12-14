@@ -1,7 +1,6 @@
 import type { RoundPlan, RoundStep, RoundState, RoundAction, RoundLoop } from './rounds.ts'
 import type {
   AccountResponse,
-  AdminDirectory,
   CreatedInvitationResponse,
   DelegateRow,
   GroupResponse,
@@ -189,28 +188,6 @@ export class MunusClient {
     return this.requestJson<WorkspaceResponse[]>('/api/v1/workspaces', {
       method: 'GET',
       authenticated: true,
-    })
-  }
-
-  getAdminDirectory(signal?: AbortSignal) {
-    return this.requestJson<AdminDirectory>('/api/v1/admin/directory', { method: 'GET', authenticated: true, signal })
-  }
-
-  createAccount(username: string, password: string) {
-    return this.requestJson<AccountResponse>('/api/v1/admin/users', {
-      method: 'POST', authenticated: true, body: { username, password },
-    })
-  }
-
-  createConferenceFor(name: string, ownerId: string) {
-    return this.requestJson<WorkspaceResponse>('/api/v1/admin/workspaces', {
-      method: 'POST', authenticated: true, body: { name, ownerId },
-    })
-  }
-
-  placeUser(userId: string, fromWorkspaceId: string | null, toWorkspaceId: string, successorId: string | null) {
-    return this.requestEmpty(`/api/v1/admin/users/${userId}/placement`, {
-      method: 'POST', authenticated: true, body: { fromWorkspaceId, toWorkspaceId, successorId },
     })
   }
 

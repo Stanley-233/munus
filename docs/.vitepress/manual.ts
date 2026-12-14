@@ -60,6 +60,8 @@ const admin = {
     { text: '创建用户', link: '/admin/account' },
     { text: '查看会议成员', link: '/admin/members' },
     { text: '调整用户所属会议', link: '/admin/placement' },
+    { text: '管理内置插件', link: '/admin/plugins' },
+    { text: '查阅审计日志', link: '/admin/audit' },
   ],
 }
 

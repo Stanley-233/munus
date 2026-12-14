@@ -306,6 +306,33 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("GroupPermissions");
                 });
 
+            modelBuilder.Entity("Munus.Persistence.InstanceEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<long>("OccurredAt")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.ToTable("InstanceEvents");
+                });
+
             modelBuilder.Entity("Munus.Persistence.Instruction", b =>
                 {
                     b.Property<Guid>("ConferenceId")
@@ -619,6 +646,19 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("MessageTagLink");
                 });
 
+            modelBuilder.Entity("Munus.Persistence.PluginSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Key");
+
+                    b.ToTable("PluginSettings");
+                });
+
             modelBuilder.Entity("Munus.Persistence.RoundSchedule", b =>
                 {
                     b.Property<Guid>("ConferenceId")
@@ -898,6 +938,15 @@ namespace Munus.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("WorkspaceId", "GroupId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.InstanceEvent", b =>
+                {
+                    b.HasOne("Munus.Persistence.Account", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 
