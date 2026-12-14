@@ -1,4 +1,4 @@
-import { chapters } from './manual'
+import { sidebar } from './manual'
 import { defineConfig } from 'vitepress'
 
 const repo = 'https://github.com/Stanley-233/munus'
@@ -9,6 +9,7 @@ export default defineConfig({
   description: '以古巴导弹危机为例，学习在 Munus 中编排回合、提交指令和分发非对称消息。',
   lang: 'zh-CN',
   markdown: {
+    headers: { level: [2] },
     config(md) {
       md.core.ruler.after('inline', 'manual-brackets', state => {
         for (const token of state.tokens) {
@@ -25,13 +26,13 @@ export default defineConfig({
   themeConfig: {
     logo: '/munus.svg',
     nav: [
-      { text: '手册目录', link: '/' },
+      { text: '开始使用', link: '/guide/install', activeMatch: '^/guide/(?!server$)' },
       { text: '代表', link: '/delegate/', activeMatch: '^/delegate/' },
       { text: '学团', link: '/chair/', activeMatch: '^/chair/' },
-      { text: '系统管理', link: '/admin/', activeMatch: '^/admin/' },
-      { text: '下载', link: '/guide/install' },
+      { text: '部署与开发', link: '/deployment/', activeMatch: '^/((deployment|admin|development|api)/|guide/server$)' },
+      { text: '关于', link: '/about/', activeMatch: '^/(about/|changelog$)' },
     ],
-    sidebar: chapters.map((chapter, i) => ({ ...chapter, collapsed: i >= 4 })),
+    sidebar,
     aside: false,
     externalLinkIcon: false,
     search: { provider: 'local', options: {

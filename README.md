@@ -1,6 +1,15 @@
-# Munus
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/brand/Lockup/Munus-Dark.svg">
+    <img src="assets/brand/Lockup/Munus-Light.svg" alt="Munus" width="320">
+  </picture>
+</p>
 
-[用户手册](https://stanley-233.github.io/munus/) · [下载](https://github.com/Stanley-233/munus/releases/latest) · [更新日志](CHANGELOG.md)
+<p align="center">
+  <a href="https://stanley-233.github.io/munus/">用户手册</a> ·
+  <a href="https://github.com/Stanley-233/munus/releases/latest">下载</a> ·
+  <a href="CHANGELOG.md">更新日志</a>
+</p>
 
 Munus 是基于 [DSH](https://github.com/deepseek-ai/deepseek-harness) 开发的 AI 原生的模拟联合国会议平台。在普通会议之外，继承了 [ASYA MUN](https://github.com/Stanley-233/asya-mun) (非对称联动自动化系统) 专精于**危机联动、历史委员会**的丰富功能，并提供了 Agent 化的交互体验。
 
@@ -12,6 +21,16 @@ Munus 是基于 [DSH](https://github.com/deepseek-ai/deepseek-harness) 开发的
   - 代表指令流转与批复
   - 以及面向全体的公开消息或指定席位的非对称消息分发
   - 并且，我们添加了 AI 助力学团工作的功能
+
+## 项目理念
+
+Munus 取自拉丁语 *mūnus*，有公职、职责、义务等含义。追溯英语 [*municipal*](https://ahdictionary.com/word/search.html?q=municipal) 的词源，会遇到一个拉丁词 *mūniceps*，意为「公民」。这个词由 *mūnus* 和 *capere*（承担）构成，按字面理解，公民就是「承担公共职责的人」。
+
+我们在会场里花了那么多时间，站在不同国家的立场上讨论各自应当承担什么责任。散会以后，摘下胸牌，回到自己生活的地方，同样有一个问题值得想一想：**作为这个社会的一员，有哪些公共事务是我愿意、也有能力去承担的？**
+
+对我来说，写 Munus 就是其中一件力所能及的事。
+
+Munus 还可以拆成 **MUNus**，连起来可以说是「我们模联人」。我选择将 Munus 开源，也是因为我觉得，我们模联人应该有一套属于自己的软件，促成更智能的未来。
 
 ## 使用与开发
 

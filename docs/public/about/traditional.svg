@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="508" viewBox="0 0 800 508" role="img" aria-labelledby="title desc">
+  <title id="title">传统交互模式</title>
+  <desc id="desc">代表 A 通过纸条或私聊提交指令，驻场主席经第三方平台转给推演中心。收到反馈后，主席在微信群发布公开消息，私聊向代表 B 发送密函。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#594b42"/>
+    </marker>
+    <style>
+      text { font: 17px "Microsoft YaHei", "PingFang SC", sans-serif; fill: #372e28; text-anchor: middle }
+      .label { font-size: 20px; font-weight: bold }
+      .issue { fill: #a43c2d; font-size: 16px }
+      .arrow { fill: none; stroke: #594b42; stroke-width: 2; marker-end: url(#arrow) }
+    </style>
+  </defs>
+  <rect width="800" height="508" fill="#fbf9f6"/>
+  <text class="label" x="400" y="44">传统交互模式</text>
+  <path stroke="#ded6cc" d="M32 36H296M504 36H768"/>
+  <rect x="28" y="114" width="126" height="66" rx="33" fill="#fff" stroke="#bfb1a4"/>
+  <text class="label" x="91" y="154">代表 A</text>
+  <path class="arrow" stroke-dasharray="6 4" d="M154 147H330"/>
+  <text x="242" y="112">1　纸条或私聊</text>
+  <text x="242" y="135">提交指令</text>
+  <text class="issue" x="242" y="174">容易遗漏</text>
+  <rect x="332" y="99" width="136" height="96" rx="6" fill="#413630"/>
+  <text class="label" x="400" y="154" style="fill:white">驻场主席</text>
+  <rect x="642" y="99" width="130" height="96" rx="6" fill="#eee7de" stroke="#c5b5a6"/>
+  <text class="label" x="707" y="142">推演中心</text>
+  <text x="707" y="169">IPC</text>
+  <path class="arrow" d="M468 117H640"/>
+  <text x="555" y="103">2　第三方中转</text>
+  <text class="issue" x="555" y="153">存在信息差</text>
+  <path class="arrow" d="M642 177H470"/>
+  <text x="555" y="204">3　下达反馈</text>
+  <path class="arrow" d="M400 195V248H209V283"/>
+  <path class="arrow" stroke-dasharray="6 4" d="M400 248H591V283"/>
+  <circle cx="400" cy="248" r="4" fill="#594b42"/>
+  <rect x="42" y="285" width="334" height="90" rx="6" fill="#eee7de"/>
+  <text class="label" x="209" y="322">4a　公开消息</text>
+  <text x="209" y="352">微信大群</text>
+  <rect x="424" y="285" width="334" height="90" rx="6" fill="#f9e9e2"/>
+  <text class="label" x="591" y="322">4b　非对称消息</text>
+  <text x="591" y="352">单人微信私聊（密函）</text>
+  <path class="arrow" d="M209 375V423"/>
+  <path class="arrow" stroke-dasharray="6 4" d="M591 375V423"/>
+  <text class="issue" x="677" y="403">渠道分散，易错发</text>
+  <rect x="64" y="425" width="290" height="54" rx="27" fill="#fff" stroke="#bfb1a4"/>
+  <rect x="446" y="425" width="290" height="54" rx="27" fill="#fff" stroke="#bfb1a4"/>
+  <text x="209" y="459">全体代表（A、B、C）</text>
+  <text x="591" y="459">仅代表 B（指定接收者）</text>
+</svg>

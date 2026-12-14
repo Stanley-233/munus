@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 
-defineProps<{ name: string; alt: string }>()
+const props = defineProps<{ name?: string; src?: string; alt: string }>()
+const source = computed(() => withBase(props.src ?? '/guide/' + props.name + '.png'))
 const viewer = ref<HTMLDialogElement>()
 const actualSize = ref(false)
 
@@ -14,7 +15,7 @@ function open() {
 
 <template>
   <button type="button" class="screen" :aria-label="'放大查看：' + alt" @click="open">
-    <img loading="lazy" :src="withBase('/guide/' + name + '.png')" :alt="alt" width="1650" height="1025">
+    <img loading="lazy" :src="source" :alt="alt" :width="name ? 1650 : undefined" :height="name ? 1025 : undefined">
     <span aria-hidden="true">点击放大</span>
   </button>
   <dialog ref="viewer" class="viewer" :aria-label="alt" @click.self="viewer?.close()">
@@ -23,7 +24,7 @@ function open() {
       <button type="button" autofocus @click="viewer?.close()">关闭</button>
     </div>
     <div class="viewer-scroll" @click.self="viewer?.close()">
-      <img :src="withBase('/guide/' + name + '.png')" :alt="alt" :class="{ actualSize }"
+      <img :src="source" :alt="alt" :class="{ actualSize }"
         @click="actualSize = !actualSize">
     </div>
   </dialog>

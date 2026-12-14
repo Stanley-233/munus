@@ -1,6 +1,6 @@
-import DefaultTheme from 'vitepress/theme'
-import { h, onMounted } from 'vue'
-import { useRoute, withBase } from 'vitepress'
+import DefaultTheme, { useSidebar } from 'vitepress/theme'
+import { computed, h, onMounted, provide } from 'vue'
+import { _escapeHtml, dataSymbol, useData, useRoute, withBase } from 'vitepress'
 import { chapters } from '../manual'
 import Screen from './Screen.vue'
 import '@fontsource/manrope/800.css'
@@ -21,6 +21,29 @@ export default {
     })
   },
   setup() {
+    const data = useData()
+    const { sidebar } = useSidebar()
+    // 只把当前页的二级标题挂到对应文章下，切换文章时同步替换。
+    const theme = computed(() => {
+      const { relativePath, headers } = data.page.value
+      if (!headers.length) return data.theme.value
+      const path = '/' + relativePath.replace(/(^|\/)index\.md$|\.md$/, '$1')
+      const sections = headers.map(({ title, slug }) => ({
+        text: _escapeHtml(title),
+        link: path + '#' + encodeURIComponent(slug),
+      }))
+      return {
+        ...data.theme.value,
+        sidebar: sidebar.value.map(group => ({
+          ...group,
+          items: group.items?.map(item => item.link === path
+            ? { ...item, collapsed: false, items: sections }
+            : item),
+        })),
+      }
+    })
+    provide(dataSymbol, { ...data, theme })
+
     onMounted(() => {
       const anchors: Record<string, string> = {
         install: '/guide/install.html', prepare: '/delegate/research.html', join: '/guide/join.html',
