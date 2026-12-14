@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
-import { formatApiError, type MunusClient } from '../api/munusClient.ts'
+import { formatApiError, MunusApiError, type MunusClient } from '../api/munusClient.ts'
 import type { SessionResponse } from '../api/types.ts'
 
 export type AuthHealthStatus = 'checking' | 'connected' | 'disconnected'
@@ -39,6 +39,9 @@ export function AuthScreen({
 
   const [loginUsername, setLoginUsername] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
+  const [changing, setChanging] = useState(false)
+  const [newPassword, setNewPassword] = useState('')
+  const [repeatPassword, setRepeatPassword] = useState('')
 
   const [registerUsername, setRegisterUsername] = useState('')
   const [registerPassword, setRegisterPassword] = useState('')
@@ -78,6 +81,9 @@ export function AuthScreen({
   }, [client])
 
   const switchMode = (nextMode: AuthMode) => {
+    setChanging(false)
+    setNewPassword('')
+    setRepeatPassword('')
     setMode(nextMode)
     setError(null)
   }
@@ -89,12 +95,20 @@ export function AuthScreen({
       setError('请输入用户名和密码。')
       return
     }
+    if (changing && (!newPassword.trim() || newPassword === loginPassword || newPassword !== repeatPassword)) {
+      setError(newPassword !== repeatPassword ? '两次输入的新密码不一致。' : '请设置与初始密码不同的新密码。')
+      return
+    }
     setSubmitting(true)
     setError(null)
     try {
-      const session = await client.login(username, loginPassword)
+      const session = await client.login(username, loginPassword, changing ? newPassword : undefined)
       await onAuthenticated(session, 'login')
     } catch (err) {
+      if (err instanceof MunusApiError && err.code === 'password_change_required') {
+        setChanging(true)
+        return
+      }
       setError(formatApiError(err, '登录失败，请检查账号凭证。'))
     } finally {
       setSubmitting(false)
@@ -177,6 +191,7 @@ export function AuthScreen({
             type="button"
             role="tab"
             aria-selected={mode === 'login'}
+            disabled={submitting}
             className={`munus-segmented-btn${mode === 'login' ? ' is-active' : ''}`}
             onClick={() => switchMode('login')}
             data-testid="auth-tab-login"
@@ -187,6 +202,7 @@ export function AuthScreen({
             type="button"
             role="tab"
             aria-selected={mode === 'register'}
+            disabled={submitting}
             className={`munus-segmented-btn${mode === 'register' ? ' is-active' : ''}`}
             onClick={() => switchMode('register')}
             data-testid="auth-tab-register"
@@ -213,13 +229,23 @@ export function AuthScreen({
                 placeholder="输入 Munus 用户名"
                 value={loginUsername}
                 onChange={(e) => setLoginUsername(e.target.value)}
-                disabled={submitting}
+                disabled={submitting || changing}
                 autoFocus
                 data-testid="login-username"
               />
             </label>
 
-            <label className="munus-field">
+            {changing ? <>
+              <div className="munus-banner munus-banner-info">首次登录，请更换学团分发的初始密码。</div>
+              <label className="munus-field"><span className="munus-field-label">新密码</span>
+                <input className="munus-input" type="password" autoComplete="new-password" maxLength={256}
+                  autoFocus disabled={submitting} value={newPassword} onChange={e => setNewPassword(e.target.value)} /></label>
+              <label className="munus-field"><span className="munus-field-label">确认新密码</span>
+                <input className="munus-input" type="password" autoComplete="new-password" maxLength={256}
+                  disabled={submitting} value={repeatPassword} onChange={e => setRepeatPassword(e.target.value)} /></label>
+              <button type="button" className="munus-link-inline" disabled={submitting}
+                onClick={() => { switchMode('login'); setLoginPassword('') }}>返回登录</button>
+            </> : <label className="munus-field">
               <span className="munus-field-label">密码</span>
               <input
                 type="password"
@@ -232,7 +258,7 @@ export function AuthScreen({
                 disabled={submitting}
                 data-testid="login-password"
               />
-            </label>
+            </label>}
 
             <button
               type="submit"
@@ -240,7 +266,7 @@ export function AuthScreen({
               disabled={submitting}
               data-testid="login-submit"
             >
-              {submitting ? '正在登录…' : '登录'}
+              {submitting ? '正在登录…' : changing ? '更换密码并登录' : '登录'}
             </button>
           </form>
         ) : (

@@ -24,6 +24,7 @@ const preparation = {
   text: '学团 · 会前筹备', items: [
     { text: '创建会议', link: '/chair/' },
     { text: '分配用户组权限', link: '/chair/groups' },
+    { text: '批量注册代表', link: '/chair/register' },
     { text: '邀请参会人员', link: '/chair/invite' },
     { text: '设置代表席位', link: '/chair/seat' },
   ],

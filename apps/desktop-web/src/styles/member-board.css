@@ -1,4 +1,5 @@
 .roster { container: roster / inline-size; }
+.roster .meeting-title > div { flex-wrap: wrap; }
 .roster-board { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: clamp(20px, 3vw, 44px); }
 .roster-board > section { min-width: 0; }
 .roster-heading, .roster-person-name, .roster-actions, .roster-group header,
@@ -45,6 +46,19 @@
 .roster .roster-empty { padding: 18px 0; color: var(--munus-text-secondary); font-size: 13px; }
 .roster-empty button { margin-inline-start: 8px; color: var(--munus-accent); }
 .roster-editor { max-width: 680px; }
+.meeting-dialog:has(.delegate-import) { width: min(800px, calc(100vw - 32px)); }
+.delegate-import { grid-template-columns: minmax(0, 1fr); }
+.delegate-import p { margin: 0; overflow-wrap: anywhere; }
+.delegate-import textarea { tab-size: 12; white-space: pre; overflow: auto; }
+.delegate-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.delegate-actions svg { width: 16px; height: 16px; }
+.delegate-actions .meeting-primary { margin-inline-start: auto; }
+.delegate-import .meeting-table-scroll { max-height: 48dvh; }
+.delegate-import .meeting-table { min-width: 630px; }
+.delegate-import .meeting-table th { position: sticky; top: 0; white-space: nowrap; }
+.delegate-import .meeting-table th:first-child { width: 3em; }
+.delegate-import .meeting-table th:nth-child(2) { width: 21%; }
+.delegate-import code { white-space: pre-wrap; user-select: all; }
 .roster-back { gap: 6px; color: var(--munus-text-secondary); margin-bottom: 12px; padding: 2px 0; }
 .roster-editor .meeting-title { margin-bottom: 22px; }
 .roster-editor .meeting-form { gap: 22px; }

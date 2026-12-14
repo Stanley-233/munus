@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import {
   ContactRound, GripVertical, Pencil, Plus, RefreshCw, Search, ShieldMinus,
-  ShieldPlus, Trash2, UsersRound, X, type LucideIcon,
+  ShieldPlus, Trash2, UserRoundPlus, UsersRound, X, type LucideIcon,
 } from 'lucide-react'
 import type { GroupResponse, WorkspaceMemberResponse } from '../../api/types.ts'
 import '../../styles/member-board.css'
@@ -23,6 +23,7 @@ interface MemberBoardProps {
   isOwner: boolean
   userId: string
   onRefresh: () => void
+  onRegister?: () => void
   onEditGroup: (group: GroupResponse | null) => void
   onDeleteGroup: (group: GroupResponse) => void
   onEditSeat: (member: WorkspaceMemberResponse) => void
@@ -31,7 +32,7 @@ interface MemberBoardProps {
   onMembership: (groupId: string, userId: string, enabled: boolean) => void
 }
 
-export function MemberBoard({ groups, members, busy, loading, isOwner, userId, onRefresh, onEditGroup,
+export function MemberBoard({ groups, members, busy, loading, isOwner, userId, onRefresh, onRegister, onEditGroup,
   onDeleteGroup, onEditSeat, onEditMembership, onToggleAdmin, onMembership }: MemberBoardProps) {
   const [query, setQuery] = useState('')
   const [groupFilter, setGroupFilter] = useState('')
@@ -63,8 +64,12 @@ export function MemberBoard({ groups, members, busy, loading, isOwner, userId, o
 
   return <div className="roster" data-testid="members-panel">
     <div className="meeting-title"><h1>成员与用户组</h1>
-      <button className="meeting-primary" disabled={disabled} data-testid="new-group-btn" onClick={() => onEditGroup(null)}>
-        <Plus />新建用户组</button></div>
+      <div>
+        {onRegister && <button className="meeting-secondary" disabled={disabled} onClick={onRegister}>
+          <UserRoundPlus />批量注册代表</button>}
+        <button className="meeting-primary" disabled={disabled} data-testid="new-group-btn" onClick={() => onEditGroup(null)}>
+          <Plus />新建用户组</button>
+      </div></div>
     <div className="roster-board">
       <section aria-labelledby="roster-members-title">
         <header className="roster-heading"><h2 id="roster-members-title">会议成员 <span>{members.length}</span></h2>

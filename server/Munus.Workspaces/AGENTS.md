@@ -8,6 +8,7 @@
 | --- | --- |
 | `GET /workspaces`、`POST /workspaces` | 登录用户列出自己的会议，或提交 `name` 创建会议并成为所有者。 |
 | `GET /workspaces/{workspaceId}`、`GET /workspaces/{workspaceId}/access` | 成员读取会议及自己在本会的角色和权限。 |
+| `POST /workspaces/{workspaceId}/members/register` | 需要 `workspace.members.register`。提交 1–100 条 `rows`，每条含 `username`、初始 `password` 和可选的席位字段、`groupId`。默认仅校验，`confirm: true` 时整批创建并入会。仅所有者和权限管理员可以指定用户组。 |
 | `GET /workspaces/{workspaceId}/members`、`PUT /workspaces/{workspaceId}/members/{userId}/seat` | 所有者或权限管理员查看成员、编辑席位。写入字段为席位 `representation`、席位简称 `seatShortName` 和职务 `roleName`。省略简称保留现有值，传空字符串清除。 |
 
 一名代表在一场会议的成员记录就是该代表的席位。桌面端「会务 → 成员与用户组」可按账号、席位、简称、职务或用户组筛选成员。拖动成员即可加入一个组，也可在成员行的「编辑用户组」中调整多个组。

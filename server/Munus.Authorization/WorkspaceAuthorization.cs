@@ -13,6 +13,7 @@ namespace Munus.Authorization;
 public static class WorkspaceAuthorization
 {
     public const string ManageInvitations = "workspace.invitations.manage";
+    public const string RegisterDelegates = "workspace.members.register";
     public const string ManageInstructionTemplates = "conference.instructions.templates.manage";
     public const string ManageInstructionIntake = "conference.instructions.intake.manage";
     public const string ManageTimeline = "conference.timeline.manage";
@@ -23,6 +24,8 @@ public static class WorkspaceAuthorization
     {
         services.AddSingleton(new PermissionDefinition(
             ManageInvitations, "管理邀请", "创建、查看和撤销本会议的邀请。"));
+        services.AddSingleton(new PermissionDefinition(
+            RegisterDelegates, "批量注册代表", "为本会创建普通账号并设置席位。分配用户组还需要会议管理权限。"));
         services.AddSingleton<PermissionCatalog>();
         services.AddScoped<WorkspaceAccess>();
         services.AddHttpContextAccessor();
@@ -138,7 +141,7 @@ public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
 
     public Task<bool> HasPermissionAsync(WorkspaceAccessInfo membership, string key, CancellationToken ct) =>
         (membership.IsOwner && OwnerPermissions.Contains(key))
-            || (membership.CanAdminister && key == WorkspaceAuthorization.ManageInvitations)
+            || (membership.CanAdminister && key is WorkspaceAuthorization.ManageInvitations or WorkspaceAuthorization.RegisterDelegates)
             ? Task.FromResult(true)
             : GrantedPermissions(membership).AnyAsync(permission => permission == key, ct);
 
@@ -147,7 +150,7 @@ public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
         var grants = (await GrantedPermissions(membership).ToListAsync(ct)).Where(catalog.Contains);
         if (membership.CanAdminister)
         {
-            grants = grants.Append(WorkspaceAuthorization.ManageInvitations);
+            grants = grants.Append(WorkspaceAuthorization.ManageInvitations).Append(WorkspaceAuthorization.RegisterDelegates);
         }
         if (membership.IsOwner) grants = grants.Concat(OwnerPermissions);
         return grants.Distinct().Order(StringComparer.Ordinal).ToArray();

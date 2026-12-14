@@ -61,7 +61,7 @@ const actionLabels: Record<string, string> = {
   'round.exitLoop': '跳出回合循环', 'round.started': '开始会期', 'instruction.submitted': '提交指令', 'instruction.resubmitted': '重新提交指令',
   'instruction.submission-paused': '暂停指令提交', 'instruction.submission-resumed': '恢复指令提交',
   'instruction.reviewed': '批改指令', 'message.published': '发布消息', 'message.revoked': '撤回消息',
-  'member.seat-changed': '更新席位', 'member.administrator-changed': '变更管理员身份',
+  'member.registered': '批量注册代表', 'member.seat-changed': '更新席位', 'member.administrator-changed': '变更管理员身份',
   'member.joined': '加入会议', 'member.assigned': '分配成员', 'member.moved-in': '调入成员', 'member.moved-out': '调出成员',
   'member.group-added': '加入用户组', 'member.group-removed': '移出用户组', 'group.created': '创建用户组',
   'group.updated': '更新用户组', 'group.deleted': '删除用户组', 'invitation.created': '创建邀请', 'invitation.revoked': '撤销邀请',

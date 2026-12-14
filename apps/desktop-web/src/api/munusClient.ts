@@ -3,6 +3,7 @@ import type {
   AccountResponse,
   AdminDirectory,
   CreatedInvitationResponse,
+  DelegateRow,
   GroupResponse,
   HealthResponse,
   InvitationRegistrationResponse,
@@ -138,8 +139,8 @@ export class MunusClient {
     return (await response.json()) as HealthResponse
   }
 
-  async login(username: string, password: string): Promise<SessionResponse> {
-    return this.startSession<SessionResponse>('/api/v1/auth/login', { username, password })
+  async login(username: string, password: string, newPassword?: string): Promise<SessionResponse> {
+    return this.startSession<SessionResponse>('/api/v1/auth/login', { username, password, newPassword })
   }
 
   async register(username: string, password: string): Promise<SessionResponse> {
@@ -232,6 +233,12 @@ export class MunusClient {
     return this.requestJson<WorkspaceAccessResponse>(`/api/v1/workspaces/${workspaceId}/access`, {
       method: 'GET',
       authenticated: true,
+    })
+  }
+
+  registerDelegates(workspaceId: string, rows: DelegateRow[], confirm: boolean) {
+    return this.requestEmpty(`/api/v1/workspaces/${workspaceId}/members/register`, {
+      method: 'POST', authenticated: true, body: { rows, confirm },
     })
   }
 

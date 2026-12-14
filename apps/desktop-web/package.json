@@ -27,14 +27,18 @@
     "@tanstack/react-virtual": "3.14.10",
     "immer": "^10.1.1",
     "lucide-react": "1.37.0",
+    "papaparse": "^5.7.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "read-excel-file": "^9.3.26",
+    "write-excel-file": "^4.1.13",
     "ws": "8.23.1",
     "zod": "4.6.6",
     "zustand": "~4.5.7"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
+    "@types/papaparse": "^5.5.2",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

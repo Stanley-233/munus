@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatApiError, MunusApiError, type MunusClient } from '../api/munusClient.ts'
 import { Invitations } from './conference/Invitations.tsx'
 import { MemberBoard } from './conference/MemberBoard.tsx'
+import { DelegateRegistration } from './conference/DelegateRegistration.tsx'
 import { GroupEditor } from './conference/GroupEditor.tsx'
 import { MeetingDialog } from './conference/MeetingDialog.tsx'
 import { formValues, useWrite } from './conference/data.ts'
@@ -82,6 +83,8 @@ export function ConferenceManagement({
   onAccessChanged,
 }: ConferenceManagementProps) {
   const canAdminister = access.isOwner || access.isPermissionAdministrator
+  const canRegister = access.permissionKeys.includes('workspace.members.register')
+  const [registering, setRegistering] = useState(false)
   const canManageInvitations = canAdminister || access.permissionKeys.includes('workspace.invitations.manage')
 
   const [members, setMembers] = useState<WorkspaceMemberResponse[]>([])
@@ -278,6 +281,14 @@ export function ConferenceManagement({
 
   return (
     <section className="meeting-management" aria-label="会议管理">
+          {canRegister && !canAdminister && <>
+            <div className="meeting-title"><h1>成员与用户组</h1>
+              <button className="meeting-primary" onClick={() => setRegistering(true)}>批量注册代表</button></div>
+            <p className="meeting-muted">你可以为本会注册代表并设置席位。查看全部成员和分配用户组需要会议管理权限。</p>
+          </>}
+          {canRegister && registering && <DelegateRegistration client={client} workspace={workspace}
+            groups={canAdminister ? groups : null} onClose={() => setRegistering(false)}
+            onRegistered={() => void refreshData()} />}
           {editingGroupsOf && <MeetingDialog title={`编辑用户组 · ${editingGroupsOf.username}`}
             onClose={() => setEditingGroupsOf(null)} busy={mutating}>
             {groups.length > 0 ? <>
@@ -317,6 +328,7 @@ export function ConferenceManagement({
 
           {canAdminister && <>
             <div hidden={!!editor}><MemberBoard groups={groups} members={members} busy={mutating} loading={loading}
+              onRegister={canRegister ? () => setRegistering(true) : undefined}
               userId={currentUser.id} isOwner={access.isOwner} onRefresh={() => void refreshData()}
               onEditGroup={openEditor} onDeleteGroup={group => { setBannerError(null); setDeletingGroup(group) }}
               onEditSeat={setEditingSeat} onEditMembership={member => { setBannerError(null); setEditingGroupsOf(member) }}

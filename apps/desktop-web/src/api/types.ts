@@ -37,6 +37,12 @@ export interface WorkspaceMemberResponse extends SeatDetails {
   isPermissionAdministrator: boolean
 }
 
+export interface DelegateRow extends SeatDetails {
+  username: string
+  password: string
+  groupId: string | null
+}
+
 export interface PermissionDefinition {
   key: string
   name: string

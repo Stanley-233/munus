@@ -22,6 +22,10 @@ dotnet run --project server/Munus.Server
 
 只要数据库中还没有实例管理员，就可以在下次启动时初始化，即使已有普通账号。数据库已有实例管理员时，服务会跳过初始化，部署环境可移除这两个变量。登录桌面端后，从左栏「系统管理」进入独立管理页，通过「返回工作台」回到会话。[初始化逻辑](../Munus.Identity/IdentityModule.cs)
 
+## 批量注册额度
+
+`Munus__Registration__DailyLimitPerUser` 控制每个操作账号在所有会议中滚动 24 小时内能批量注册的代表总数，默认 500，设为 0 可关闭批量注册。每次最多 100 人，预览不消耗额度。
+
 ## 查看 API
 
 开发环境提供 [Scalar 交互文档](http://127.0.0.1:5073/scalar) 和 [OpenAPI JSON](http://127.0.0.1:5073/openapi/v1.json)。在 Scalar 中使用登录响应的 `accessToken` 进行 Bearer 授权。

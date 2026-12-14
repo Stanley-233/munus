@@ -18,7 +18,7 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
   const server = spawn('dotnet', [dll, '--urls', 'http://127.0.0.1:0'], {
     cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
     env: { ...process.env, Munus__DataDirectory: dir, Munus__Bootstrap__Username: 'chair',
-      Munus__Bootstrap__Password: password, Logging__LogLevel__Default: 'Warning',
+      Munus__Bootstrap__Password: password, Munus__Registration__DailyLimitPerUser: '3', Logging__LogLevel__Default: 'Warning',
       'Logging__LogLevel__Microsoft.Hosting.Lifetime': 'Information' },
   })
   const exited = once(server, 'exit')
@@ -766,6 +766,50 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     } finally { sqlite.close() }
     assert.equal((await resume()).status, 401)
   })
+  await t.test('delegate registration is atomic, scoped to one meeting and requires a new password', async () => {
+    const owner = bob.accessToken
+    const room = await request(owner, 'POST', '/workspaces', { name: 'Registration' }, 201)
+    const root = '/workspaces/' + room.id
+    const path = root + '/members/register'
+    const invite = await request(owner, 'POST', root + '/invitations', {}, 201)
+    await request(delegate, 'POST', '/invitations/accept', { token: invite.token })
+    const permission = 'workspace.members.register'
+    const staff = await request(owner, 'POST', root + '/groups', { name: 'Staff', permissionKeys: [permission] }, 201)
+    const credentials = { username: 'FR-01', password: crypto.randomUUID() }
+    const rows = [{ ...credentials, representation: ' France ', seatShortName: 'FR', roleName: 'Delegate' },
+      { username: 'ES-01', password }]
+    const submit = { rows, confirm: true }
+    await request(delegate, 'POST', path, submit, 403)
+    await request(owner, 'PUT', root + '/groups/' + staff.id + '/members/' + alice.user.id, undefined, 204)
+    assert.ok((await request(delegate, 'GET', root + '/access')).permissionKeys.includes(permission))
+    await request(delegate, 'GET', root + '/members', undefined, 403)
+    const assigned = { rows: [{ username: 'staff-01', password, groupId: staff.id }], confirm: true }
+    await request(delegate, 'POST', path, assigned, 403)
+    await request(admin, 'POST', otherBase + '/members/register', assigned, 400)
+    await request(delegate, 'POST', path, { rows }, 204)
+    const invalid = await request(delegate, 'POST', path, {
+      rows: [...rows, { username: 'ALICE', password }], confirm: true }, 400)
+    assert.ok(invalid.errors['rows[2]'])
+    await request(delegate, 'POST', path, { rows: [rows[0], { username: 'fr-01', password }], confirm: true }, 400)
+    assert.equal((await request(owner, 'GET', root + '/members')).length, 2)
+    await request(delegate, 'POST', path, submit, 204)
+    await request(delegate, 'POST', path, { rows: [{ username: 'over1', password }, { username: 'over2', password }] }, 400)
+    await request(owner, 'POST', path, assigned, 204)
+    const list = await request(owner, 'GET', root + '/members')
+    assert.equal(list.length, 5)
+    const member = list.find(m => m.username === credentials.username)
+    assert.deepEqual([member.representation, member.seatShortName, member.roleName], ['France', 'FR', 'Delegate'])
+    assert.ok((await request(owner, 'GET', root + '/groups'))[0].userIds.includes(list.find(m => m.username === 'staff-01').userId))
+    const first = await request(null, 'POST', '/auth/login', credentials, 409)
+    assert.equal(first.code, 'password_change_required')
+    assert.ok(!first.accessToken)
+    await request(null, 'POST', '/auth/login', { ...credentials, newPassword: credentials.password }, 400)
+    const session = await request(null, 'POST', '/auth/login', { ...credentials, newPassword: password })
+    assert.equal(session.user.isInstanceAdministrator, false)
+    assert.deepEqual((await request(session.accessToken, 'GET', '/workspaces')).map(w => w.id), [room.id])
+    await request(null, 'POST', '/auth/login', credentials, 401)
+    await request(null, 'POST', '/auth/login', { username: credentials.username, password })
+  })
   // A refused audit insert must roll back the review as well.
   const db = new DatabaseSync(join(dir, 'munus.db'))
   try {
@@ -773,6 +817,9 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     assert.throws(() => db.prepare('UPDATE Instructions SET RoundId = ? WHERE Id = ?')
       .run(foreign.id.toUpperCase(), item.id.toUpperCase()), /FOREIGN KEY/)
     db.exec("CREATE TRIGGER fail_audit BEFORE INSERT ON AuditEvents BEGIN SELECT RAISE(ABORT, 'test'); END")
+    await request(admin, 'POST', base + '/members/register', {
+      rows: [{ username: 'rollback1', password }, { username: 'rollback2', password }], confirm: true }, 500)
+    assert.equal(db.prepare("SELECT COUNT(*) AS n FROM AspNetUsers WHERE UserName LIKE 'rollback%'").get().n, 0)
     await request(admin, 'POST', path + '/reviews', { expectedVersion: 5, decision: 'inProgress' }, 500)
     const afterFailure = await request(admin, 'GET', path)
     assert.equal(afterFailure.version, 5)

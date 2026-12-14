@@ -112,6 +112,7 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
 public sealed class Account : IdentityUser<Guid>
 {
     public bool IsInstanceAdministrator { get; set; }
+    public bool MustChangePassword { get; set; }
 }
 
 public sealed record Session(string TokenHash, Guid UserId, long ExpiresAt)

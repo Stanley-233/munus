@@ -23,6 +23,9 @@ public static class WorkspaceEndpoints
     {
         workspace.MapGet("", GetWorkspaceAsync).WithTags("Workspaces");
         workspace.MapGet("/members", ListMembersAsync).RequirePermissionAdministrator().WithTags("Workspaces");
+        workspace.MapPost("/members/register", DelegateRegistration.RegisterAsync)
+            .RequireWorkspacePermission(WorkspaceAuthorization.RegisterDelegates).WithTags("Workspaces")
+            .Produces(204).ProducesValidationProblem().Produces(403);
         workspace.MapPut("/members/{userId:guid}/seat", SetSeatAsync).RequirePermissionAdministrator().WithTags("Workspaces");
     }
 

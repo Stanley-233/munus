@@ -1,5 +1,9 @@
 export async function saveJsonDraft(filename: string, definition: unknown) {
   const blob = new Blob([JSON.stringify(definition, null, 2)], { type: 'application/json' })
+  return saveBlob(filename, blob)
+}
+
+export async function saveBlob(filename: string, blob: Blob) {
   const picker = (window as Window & { showSaveFilePicker?: (options: { suggestedName: string }) => Promise<FileSystemFileHandle> }).showSaveFilePicker
   if (picker) {
     try {

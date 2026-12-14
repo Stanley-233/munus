@@ -19,7 +19,7 @@
 | 方法和路径（相对于 `/api/v1`） | 行为 |
 | --- | --- |
 | `POST /auth/register` | 提交 `username`、`password`。成功返回 201，重名返回 409 和 `username_taken`。 |
-| `POST /auth/login` | 用户名和密码验证成功后签发会话。 |
+| `POST /auth/login` | 用户名和密码验证成功后签发会话。批量注册的账号首次登录返回 409 和 `password_change_required`，再次提交原凭据及 `newPassword` 更换密码后签发会话。 |
 | `GET /auth/me`、`POST /auth/logout` | 查看当前账号，或撤销当前会话。 |
 | `POST /auth/resume` | 桌面窗口刷新时用窗口绑定和 HttpOnly 凭据恢复仍有效的会话，沿用原到期时间。桌面端随后重读所选会议的权限。 |
 

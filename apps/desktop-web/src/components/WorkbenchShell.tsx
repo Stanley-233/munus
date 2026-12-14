@@ -73,7 +73,8 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
   const visible: Record<Page, boolean> = {
     overview: true, rounds: canAdvance, timeline: canManageTimeline, mine: true, messages: true, review: canReview || canManageIntake,
     templates: permitted('conference.instructions.templates.manage'), tags: permitted('conference.messages.templates.manage'),
-    members: manage, invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
+    members: manage || permitted('workspace.members.register'),
+    invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
   const links = navigation.filter(n => visible[n.page] && workspace)
   const sections = [...new Set(links.map(n => n.section))]

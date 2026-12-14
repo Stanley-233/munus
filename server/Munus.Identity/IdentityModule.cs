@@ -58,7 +58,7 @@ public static class IdentityModule
         var auth = api.MapGroup("/auth").WithTags("Identity");
         auth.MapPost("/login", LoginAsync)
             .AllowAnonymous().RequireRateLimiting(CredentialRequests)
-            .Produces<SessionResponse>().ProducesProblem(401).ProducesProblem(429);
+            .Produces<SessionResponse>().ProducesProblem(401).ProducesProblem(409).ProducesValidationProblem().ProducesProblem(429);
         auth.MapPost("/register", RegisterAsync)
             .AllowAnonymous().RequireRateLimiting(CredentialRequests)
             .Produces<SessionResponse>(201).ProducesValidationProblem().ProducesProblem(409).ProducesProblem(429);
@@ -99,7 +99,8 @@ public static class IdentityModule
     }
 
     public static async Task<(Account? Account, IdentityError[] Errors)> CreateAccountAsync(
-        UserManager<Account> accounts, string? username, string? password, bool instanceAdministrator = false)
+        UserManager<Account> accounts, string? username, string? password, bool instanceAdministrator = false,
+        bool mustChangePassword = false)
     {
         username = username?.Trim();
         if (username is null || username.Length is < 1 or > 64 || password is null || password.Length is < 1 or > 256)
@@ -113,7 +114,8 @@ public static class IdentityModule
 
         var account = new Account
         {
-            Id = Guid.NewGuid(), UserName = username, IsInstanceAdministrator = instanceAdministrator
+            Id = Guid.NewGuid(), UserName = username, IsInstanceAdministrator = instanceAdministrator,
+            MustChangePassword = mustChangePassword
         };
         var result = await accounts.CreateAsync(account, password);
         return result.Succeeded ? (account, []) : (null, result.Errors.ToArray());
@@ -150,6 +152,20 @@ public static class IdentityModule
             else if ((await signIn.CheckPasswordSignInAsync(account, password, lockoutOnFailure: true)).Succeeded)
             {
                 http.Response.Headers.CacheControl = "no-store";
+                if (account.MustChangePassword)
+                {
+                    if (request.NewPassword is null)
+                        return TypedResults.Problem(statusCode: 409, title: "首次登录请更换初始密码。",
+                            extensions: new Dictionary<string, object?> { ["code"] = "password_change_required" });
+                    if (string.IsNullOrWhiteSpace(request.NewPassword) || request.NewPassword.Length > 256 ||
+                        request.NewPassword == password)
+                        return TypedResults.ValidationProblem(new Dictionary<string, string[]>
+                            { ["newPassword"] = ["请设置与初始密码不同的新密码，最多 256 个字符。"] });
+                    account.MustChangePassword = false;
+                    var changed = await accounts.ChangePasswordAsync(account, password, request.NewPassword);
+                    if (!changed.Succeeded)
+                        return TypedResults.Problem(statusCode: 409, title: "密码更改失败，请重新登录。");
+                }
                 return TypedResults.Ok(await IssueSessionAsync(db, account, clock, http, ct));
             }
         }
@@ -202,7 +218,7 @@ public static class SecretToken
         Convert.ToHexString(SHA256.HashData(Encoding.ASCII.GetBytes(token)));
 }
 
-public sealed record LoginRequest(string? Username, string? Password);
+public sealed record LoginRequest(string? Username, string? Password, string? NewPassword = null);
 public sealed record RegisterRequest(string? Username, string? Password);
 public sealed record AccountResponse(Guid Id, string Username, bool IsInstanceAdministrator);
 public sealed record SessionResponse(string AccessToken, DateTimeOffset ExpiresAt, AccountResponse User);
