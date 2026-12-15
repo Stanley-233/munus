@@ -33,11 +33,14 @@ public static class GroupEndpoints
     }
 
     private static async Task<Ok<WorkspaceAccessResponse>> GetAccessAsync(
-        Guid workspaceId, HttpContext http, WorkspaceAccess access, CancellationToken ct)
+        Guid workspaceId, HttpContext http, WorkspaceAccess access, PlatformDb db, PluginCatalog catalog, CancellationToken ct)
     {
         var membership = await access.FindAsync(workspaceId, http.ActorId(), ct);
+        var settings = await db.PluginSettings.ToDictionaryAsync(p => p.Key, p => p.Enabled, ct);
+        var enabled = catalog.Plugins.Values.Where(p => settings.GetValueOrDefault(p.Key, p.EnabledByDefault))
+            .Select(p => p.Key).ToArray();
         return TypedResults.Ok(new WorkspaceAccessResponse(membership!.IsOwner, membership.IsPermissionAdministrator,
-            await access.EffectivePermissionsAsync(membership, ct)));
+            await access.EffectivePermissionsAsync(membership, ct), enabled));
     }
 
     private static async Task<IResult> SetAdministratorAsync(Guid workspaceId, Guid userId,
@@ -189,6 +192,6 @@ public static class GroupEndpoints
 public sealed record SetPermissionAdministratorRequest(bool? Enabled);
 public sealed record SaveGroupRequest(string? Name, string[]? PermissionKeys);
 public sealed record GroupResponse(Guid Id, string Name, string[] PermissionKeys, Guid[] UserIds);
-public sealed record WorkspaceAccessResponse(bool IsOwner, bool IsPermissionAdministrator, string[] PermissionKeys);
+public sealed record WorkspaceAccessResponse(bool IsOwner, bool IsPermissionAdministrator, string[] PermissionKeys, string[] EnabledPlugins);
 public sealed record PermissionCatalogResponse(
     IReadOnlyList<PermissionDefinition> Permissions, IReadOnlyList<PermissionBundle> Bundles);

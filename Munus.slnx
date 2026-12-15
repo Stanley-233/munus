@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/plugins/">
+    <Project Path="plugins/registration/Munus.Registration.csproj" />
+  </Folder>
   <Folder Name="/apps/">
     <Project Path="apps/Munus.Desktop/Munus.Desktop.csproj" />
   </Folder>

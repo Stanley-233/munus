@@ -3,6 +3,7 @@ import type { DelegateRow, GroupResponse } from '../../api/types.ts'
 import { saveBlob } from './saveJsonDraft.ts'
 
 export interface Entry {
+  applicant?: string
   line: number
   row: DelegateRow
   group: string
@@ -70,9 +71,10 @@ export function prepareRoster(sheet: string[][], groups: GroupResponse[] | null)
 
 export async function saveRoster(entries: Entry[], includeGroup: boolean) {
   const { default: writeSheet } = await import('write-excel-file/browser')
-  const columns = includeGroup ? headers : headers.slice(0, -1)
-  const rows = entries.map(({ row, group }) =>
-    [row.username, row.password, row.representation, row.seatShortName, row.roleName, group]
+  const applicants = entries.some(e => e.applicant)
+  const columns = [...(applicants ? ['报名人'] : []), ...(includeGroup ? headers : headers.slice(0, -1))]
+  const rows = entries.map(({ row, group, applicant }) =>
+    [...(applicants ? [applicant] : []), row.username, row.password, row.representation, row.seatShortName, row.roleName, group]
       .slice(0, columns.length).map(value => ({ type: String, value: value ?? '' })))
   const blob = await writeSheet([
     columns.map(value => ({ value, fontWeight: 'bold' as const, backgroundColor: '#E6EDF3' })), ...rows,

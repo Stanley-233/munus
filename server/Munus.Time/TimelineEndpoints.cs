@@ -13,7 +13,7 @@ namespace Munus.Time;
 public static class TimelineEndpoints
 {
     public static void AddTimelinePermissions(this IServiceCollection services) =>
-        services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageTimeline, "管理时间轴", "设定会议模拟时间、调整流速和查看锚点历史。"));
+        services.AddSingleton(new PermissionDefinition(WorkspaceAuthorization.ManageTimeline, "管理时间轴", "设定会议模拟时间、调整流速和查看锚点历史。", GrantedToOwner: true));
 
     public static void MapTimelineEndpoints(this RouteGroupBuilder workspace)
     {

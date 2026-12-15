@@ -50,11 +50,12 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
       'get_instruction_intake', 'set_instruction_intake',
       'get_timeline', 'list_time_anchors', 'update_timeline', 'get_round_state', 'get_round_plan', 'publish_round_plan', 'control_round',
       'publish_instruction_template', 'archive_instruction_template', 'set_default_instruction_template', 'manage_message_tag', 'publish_message', 'list_message_recipients']
-    let designCatalog
+    let designCatalog, registrationCatalog
     let steps, catalogs, beforeReply
     const outcomes = new Map()
     ctx.on('tools/result', (exec, result) => outcomes.set(exec.name, result))
     ctx.on('llm/stream', async function* (options) {
+      registrationCatalog = options.tools.map(tool => tool.name).filter(name => name.includes('registration')).sort()
       designCatalog = options.tools.map(tool => tool.name).filter(name => designTools.includes(name)).sort()
       catalogs.push(options.tools.map(tool => tool.name).filter(name => tools.includes(name)).sort())
       const next = steps.shift()
@@ -197,6 +198,42 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     select(chair)
     await prompt(['archive_instruction_template', { id: template.id }])
     assert.ok(outcomes.get('archive_instruction_template').value.archived)
+    assert.deepEqual(registrationCatalog, [])
+    const local = '/workspaces/' + conference.id + '/registration'
+    await request(chair.accessToken, 'PUT', '/admin/plugins/registration', { enabled: true }, 204)
+    await request(chair.accessToken, 'PUT', local + '/enabled', { enabled: true }, 204)
+    await prompt(['get_registration_form', {}])
+    assert.deepEqual(registrationCatalog, ['analyze_registration', 'get_registration_form', 'save_registration_form'])
+    const signup = { title: '报名表', fields: [
+      { key: 'first', label: '第一志愿', kind: 'select', options: ['A', 'B'], required: true },
+      { key: 'why', label: '动机', kind: 'textarea' }, { key: 'upload', label: '报名材料', kind: 'file' },
+    ] }
+    const version = outcomes.get('get_registration_form').value.version
+    await prompt(['save_registration_form', { definition: signup, expectedVersion: version, publish: false }])
+    const draftForm = outcomes.get('save_registration_form').value
+    assert.equal(draftForm.published, false)
+    await prompt(['save_registration_form', { definition: signup, expectedVersion: draftForm.version, publish: true }])
+    const publicForm = outcomes.get('save_registration_form').value
+    assert.equal(publicForm.published, true)
+    await prompt(['save_registration_form', { definition: signup, expectedVersion: publicForm.version, publish: false }])
+    assert.match(JSON.stringify(outcomes.get('save_registration_form').error), /报名表已发布/)
+    const body = new FormData()
+    body.set('data', JSON.stringify({ version: publicForm.version, values: { first: 'A', why: '关注气候变化' } }))
+    assert.equal((await nativeFetch(url + '/api/v1/registration/' + publicForm.publicId, { method: 'POST', body })).status, 200)
+    await prompt(['analyze_registration', { fields: ['why'], mode: 'rows' }])
+    assert.deepEqual(outcomes.get('analyze_registration').value.rows[0].values, { why: ['关注气候变化'] })
+    await prompt(['analyze_registration', { fields: ['first'] }])
+    assert.equal(outcomes.get('analyze_registration').value.counts[0].items[0].count, 1)
+    const log = await request(chair.accessToken, 'GET', '/workspaces/' + conference.id + '/audit?targetId=' + conference.id)
+    assert.ok(log.some(row => row.action === 'registration.analyzed' && row.source === 'agent'))
+    assert.ok(!JSON.stringify(log).includes('关注气候变化'))
+    select(delegate)
+    await prompt()
+    assert.deepEqual(registrationCatalog, [])
+    await request(chair.accessToken, 'PUT', '/admin/plugins/registration', { enabled: false }, 204)
+    select(chair)
+    await prompt()
+    assert.deepEqual(registrationCatalog, [])
     unbind()
     assert.deepEqual(await prompt(), [])
     assert.deepEqual(designCatalog, [])

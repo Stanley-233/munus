@@ -53,6 +53,23 @@ const advanced = {
   ],
 }
 
+const plugins = [{
+  text: '会议报名', collapsed: false, items: [
+    { text: '学团', collapsed: false, items: [
+      { text: '启用会议报名', link: '/plugins/registration/' },
+      { text: '用 AI 设计报名表', link: '/plugins/registration/design' },
+      { text: '编辑并发布报名表', link: '/plugins/registration/publish' },
+      { text: '用 AI 统计志愿', link: '/plugins/registration/analyze' },
+      { text: '审核报名与导出名单', link: '/plugins/registration/review' },
+      { text: '为录取的代表办理入会', link: '/plugins/registration/admit' },
+    ] },
+    { text: '代表', collapsed: false, items: [
+      { text: '填写报名表并上传材料', link: '/plugins/registration/apply' },
+      { text: '收到录取通知后入会', link: '/plugins/registration/join' },
+    ] },
+  ],
+}]
+
 const admin = {
   collapsed: false,
   text: '系统管理员', items: [
@@ -98,8 +115,12 @@ export const about = {
 const chair = [preparation, session, advanced]
 const operations = [deployment, admin, development]
 
-export const contents = [delegate, ...chair, ...operations]
-export const chapters = [guide, ...contents, about]
+export const contents = [delegate, ...chair, ...plugins.map(plugin => ({
+  text: '插件 · ' + plugin.text, roles: plugin.items,
+})), ...operations]
+export const chapters = [guide, delegate, ...chair, ...plugins.flatMap(plugin =>
+  plugin.items.map(role => ({ text: plugin.text + ' · ' + role.text, items: role.items }))),
+  ...operations, about]
 
 export const sidebar = {
   // VitePress 按前缀匹配，保留旧地址时让更具体的路径优先。
@@ -107,6 +128,7 @@ export const sidebar = {
   '/guide/': [guide],
   '/delegate/': [delegate],
   '/chair/': chair,
+  '/plugins/': plugins,
   '/deployment/': operations,
   '/admin/': operations,
   '/development/': operations,

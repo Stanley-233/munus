@@ -11,6 +11,12 @@ using Munus.Round;
 
 namespace Munus.Conference;
 
+// Only narrow tool discovery. Each endpoint still checks access when invoked.
+public interface IConferenceToolFilter
+{
+    Task<string[]> FilterAsync(Guid workspaceId, string[] permissions, CancellationToken ct);
+}
+
 internal static class InstructionEndpoints
 {
     public static void MapInstructionEndpoints(this RouteGroupBuilder workspace)
@@ -57,7 +63,7 @@ internal static class InstructionEndpoints
     }
 
     private static async Task<IResult> ContextAsync(Guid workspaceId, HttpContext http, WorkspaceAccess access,
-        PlatformDb db, CancellationToken ct)
+        PlatformDb db, [Microsoft.AspNetCore.Mvc.FromServices] IEnumerable<IConferenceToolFilter> filters, CancellationToken ct)
     {
         var userId = http.ActorId();
         var member = await db.Members.FindAsync([workspaceId, userId], ct);
@@ -67,6 +73,8 @@ internal static class InstructionEndpoints
         var membership = await access.FindAsync(workspaceId, userId, ct);
         if (membership == null) return TypedResults.Forbid();
         var permissionKeys = await access.EffectivePermissionsAsync(membership, ct);
+        foreach (var filter in filters)
+            permissionKeys = await filter.FilterAsync(workspaceId, permissionKeys, ct);
         var username = await db.Users.Where(u => u.Id == userId).Select(u => u.UserName).SingleAsync(ct);
         return TypedResults.Ok(new { userId, username, permissionKeys, member.Representation, member.SeatShortName, member.RoleName, round,
             canReview = permissionKeys.Contains(ConferenceEndpoints.Review) });

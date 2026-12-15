@@ -19,6 +19,7 @@ export interface WorkspaceResponse {
 }
 
 export interface WorkspaceAccessResponse {
+  enabledPlugins?: string[]
   isOwner: boolean
   isPermissionAdministrator: boolean
   permissionKeys: string[]

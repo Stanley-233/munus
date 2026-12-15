@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import {
   ArrowRight, ChevronsUpDown, ClipboardCheck, ClipboardList, FileClock, Globe2,
   Files, Tags, LayoutDashboard, Mail, MessageSquare, PanelLeftClose, Plus,
-  Clock, Ticket, Timer, UsersRound, type LucideIcon,
+  Clock, Ticket, Timer, UsersRound, FilePenLine, type LucideIcon,
 } from 'lucide-react'
 import type { MunusClient } from '../api/munusClient.ts'
 import type { AccountResponse, JoinedWorkspaceResponse, WorkspaceAccessResponse, WorkspaceResponse } from '../api/types.ts'
@@ -16,6 +16,7 @@ import { useRoundState } from './conference/roundData.ts'
 import { Rounds } from './conference/Rounds.tsx'
 import { Overview, Audit } from './conference/Overview.tsx'
 import { Timeline } from './conference/Timeline.tsx'
+import { Registration } from './conference/Registration.tsx'
 import { useConferenceQuery } from './conference/data.ts'
 import { ReadState } from './conference/QueryState.tsx'
 import { useInbox } from './conference/inboxState.ts'
@@ -40,7 +41,7 @@ interface WorkbenchShellProps {
   onRefreshAccess: () => Promise<void>
 }
 
-type Page = 'overview' | 'rounds' | 'timeline' | 'mine' | 'review' | 'messages' | 'audit' | 'templates' | 'tags' | ManagementTab
+type Page = 'overview' | 'rounds' | 'timeline' | 'mine' | 'review' | 'messages' | 'audit' | 'templates' | 'tags' | 'registration' | ManagementTab
 const navigation: { page: Page; label: string; icon: LucideIcon; section: string }[] = [
   { page: 'overview', label: '会议概览', icon: LayoutDashboard, section: '会议' },
   { page: 'rounds', label: '回合', icon: Timer, section: '会议' },
@@ -50,6 +51,7 @@ const navigation: { page: Page; label: string; icon: LucideIcon; section: string
   { page: 'review', label: '指令批改', icon: ClipboardCheck, section: '信息流' },
   { page: 'members', label: '成员与用户组', icon: UsersRound, section: '会务' },
   { page: 'invitations', label: '邀请管理', icon: Ticket, section: '会务' },
+  { page: 'registration', label: '报名', icon: FilePenLine, section: '会务' },
   { page: 'templates', label: '指令模板', icon: Files, section: '会议设置' },
   { page: 'tags', label: '消息标签', icon: Tags, section: '会议设置' },
   { page: 'audit', label: '操作日志', icon: FileClock, section: '会务' },
@@ -74,6 +76,8 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
     overview: true, rounds: canAdvance, timeline: canManageTimeline, mine: true, messages: true, review: canReview || canManageIntake,
     templates: permitted('conference.instructions.templates.manage'), tags: permitted('conference.messages.templates.manage'),
     members: manage || permitted('workspace.members.register'),
+    registration: !!activeAccess?.enabledPlugins?.includes('registration') &&
+      (permitted('registration.forms.manage') || permitted('registration.entries.review')),
     invitations: manage || permitted('workspace.invitations.manage'), audit: permitted('conference.audit.read'),
   }
   const links = navigation.filter(n => visible[n.page] && workspace)
@@ -129,6 +133,7 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
           <p>创建一场会议，或使用邀请加入已有会议。</p><div><button className="meeting-primary" onClick={() => setModal('create')}><Plus />创建会议</button>
           <button className="meeting-secondary" onClick={() => setModal('join')}>通过邀请加入<ArrowRight /></button></div></div> :
           !activeAccess ? (props.accessLoading ? <p role="status">正在读取会议…</p> : <button className="meeting-secondary" onClick={() => void props.onSelectWorkspace(workspace.id)}>重新读取会议权限</button>) :
+          page === 'registration' ? <Registration client={client} workspace={workspace} access={activeAccess} /> :
           (page === 'members' || page === 'invitations') ?
             <ConferenceManagement key={page} client={client} workspace={workspace} access={activeAccess}
               currentUser={user} activeTab={page} onAccessChanged={props.onRefreshAccess} /> :

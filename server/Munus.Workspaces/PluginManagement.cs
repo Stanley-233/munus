@@ -26,7 +26,7 @@ internal static class PluginManagement
     }
 
     private static async Task<IResult> SetAsync(string key, PluginToggle request, PluginCatalog catalog,
-        PlatformDb db, HttpContext http, TimeProvider clock, CancellationToken ct)
+        PlatformDb db, HttpContext http, TimeProvider clock, IEnumerable<IPluginShutdown> handlers, CancellationToken ct)
     {
         if (!catalog.Plugins.TryGetValue(key, out var plugin)) return TypedResults.NotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -35,6 +35,8 @@ internal static class PluginManagement
         {
             if (setting == null) db.PluginSettings.Add(setting = new PluginSetting(key));
             setting.Enabled = request.Enabled;
+            if (!setting.Enabled)
+                foreach (var handler in handlers.Where(h => h.Key == key)) await handler.DisableAsync(db, ct);
             db.InstanceEvents.Add(new(0, http.ActorId(), request.Enabled ? "plugin.enabled" : "plugin.disabled",
                 plugin.Name + " (" + key + ")", clock.GetUtcNow().ToUnixTimeMilliseconds()));
             await db.SaveChangesAsync(ct);

@@ -399,6 +399,7 @@ export default defineConfig({
     ],
   },
   define: {
+    'import.meta.env.VITE_MUNUS_DEV_ORIGIN': JSON.stringify(munusServerUrl),
     'process.versions.node': '"0.0.0"',
     'process.execArgv': '[]',
     'process.platform': '"browser"',

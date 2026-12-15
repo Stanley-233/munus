@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { withBase } from 'vitepress'
 
-const props = defineProps<{ name?: string; src?: string; alt: string }>()
+const props = defineProps<{ name?: string; src?: string; alt: string; narrow?: boolean }>()
 const source = computed(() => withBase(props.src ?? '/guide/' + props.name + '.png'))
 const viewer = ref<HTMLDialogElement>()
 const actualSize = ref(false)
@@ -14,8 +14,8 @@ function open() {
 </script>
 
 <template>
-  <button type="button" class="screen" :aria-label="'放大查看：' + alt" @click="open">
-    <img loading="lazy" :src="source" :alt="alt" :width="name ? 1650 : undefined" :height="name ? 1025 : undefined">
+  <button type="button" class="screen" :class="{ narrow }" :aria-label="'放大查看：' + alt" @click="open">
+    <img loading="lazy" :src="source" :alt="alt" :width="name && !narrow ? 1650 : undefined" :height="name && !narrow ? 1025 : undefined">
     <span aria-hidden="true">点击放大</span>
   </button>
   <dialog ref="viewer" class="viewer" :aria-label="alt" @click.self="viewer?.close()">
@@ -40,6 +40,7 @@ function open() {
   border: 1px solid var(--vp-c-divider);
   box-shadow: 0 4px 16px #35281209;
 }
+.screen.narrow { max-width: 390px; }
 .screen span {
   position: absolute;
   right: 6px;

@@ -128,9 +128,7 @@ public sealed record WorkspaceAccessInfo(Guid WorkspaceId, Guid UserId, bool IsO
 
 public sealed class WorkspaceAccess(PlatformDb db, PermissionCatalog catalog)
 {
-    private static readonly string[] OwnerPermissions = [WorkspaceAuthorization.ManageInstructionTemplates,
-        WorkspaceAuthorization.ManageMessageTemplates, WorkspaceAuthorization.ManageInstructionIntake,
-        WorkspaceAuthorization.ManageTimeline];
+    private IEnumerable<string> OwnerPermissions => catalog.Permissions.Where(p => p.GrantedToOwner).Select(p => p.Key);
 
     public Task<WorkspaceAccessInfo?> FindAsync(Guid workspaceId, Guid userId, CancellationToken ct) =>
         (from member in db.Members

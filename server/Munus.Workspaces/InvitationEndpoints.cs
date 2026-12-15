@@ -46,7 +46,7 @@ public static class InvitationEndpoints
         return TypedResults.Ok(invitations.Select(invitation => ToResponse(invitation, now)).ToArray());
     }
 
-    private static async Task<IResult> CreateInvitationAsync(
+    public static async Task<IResult> CreateInvitationAsync(
         Guid workspaceId, CreateInvitationRequest request, HttpContext http, PlatformDb db,
         WorkspaceAccess access, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {

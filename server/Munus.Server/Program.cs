@@ -5,6 +5,7 @@ using Munus.Conference;
 using Munus.Identity;
 using Munus.Persistence;
 using Munus.Round;
+using Munus.Registration;
 using Munus.Time;
 using Munus.Workspaces;
 using Scalar.AspNetCore;
@@ -15,6 +16,7 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMunusIdentity();
 builder.Services.AddWorkspaceAuthorization();
 builder.Services.AddInstanceAdministration();
+builder.Services.AddRegistration();
 builder.Services.AddConferencePermissions();
 builder.Services.AddTimelinePermissions();
 builder.Services.AddConferenceRounds();
@@ -37,6 +39,7 @@ Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<PlatformDb>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<SignupStorage>().MigrateFilesAsync();
     await IdentityModule.InitializeAdministratorAsync(scope.ServiceProvider, app.Configuration);
 }
 
@@ -70,6 +73,7 @@ workspace.MapGroupEndpoints();
 workspace.MapConferenceEndpoints();
 workspace.MapTimelineEndpoints();
 workspace.MapRoundEndpoints();
+app.MapRegistration(api, workspace);
 
 app.Run();
 

@@ -6,6 +6,7 @@
 | --- | --- |
 | 启动服务、配置数据库和实例管理员、查看 OpenAPI | [服务宿主](Munus.Server/AGENTS.md) |
 | 创建会议、管理席位、邀请、用户组、调动成员 | [工作区 API 与权限](Munus.Workspaces/AGENTS.md) |
+| 会议报名插件、公开收表、附件和录取入会 | [会议报名](../plugins/registration/README.md) |
 | 回合编排、现场推进、回合指令规则 | [回合 API](Munus.Round/AGENTS.md) |
 | 指令、模板、消息、标签、审计查询 | [会议 API](Munus.Conference/AGENTS.md) |
 | 会议模拟时间、公元前日期、流速和锚点 | [时间轴 API](Munus.Time/AGENTS.md) |
@@ -29,7 +30,7 @@
 
 ```powershell
 dotnet build server/Munus.Server
-node --test tests/conference-workflow.test.mjs
+node --test tests/conference-workflow.test.mjs tests/registration.test.mjs tests/delegate-sheet.test.mjs
 ```
 
 测试默认加载 Debug 服务端。要测试 Release 构建，可将 `MUNUS_TEST_SERVER_DLL` 指向对应的 `Munus.Server.dll`。[测试入口](../tests/conference-workflow.test.mjs)

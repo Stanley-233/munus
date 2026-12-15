@@ -1,54 +1,11 @@
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createInterface } from 'node:readline'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { startMeetingServer } from './meeting-server.mjs'
 
-// Build Munus.Server before running this file. Each run owns its database and port.
 test('conference workflow through authenticated HTTP endpoints', { timeout: 60_000 }, async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'munus-conference-test-'))
-  const dll = process.env.MUNUS_TEST_SERVER_DLL ??
-    fileURLToPath(new URL('../server/Munus.Server/bin/Debug/net10.0/Munus.Server.dll', import.meta.url))
-  const password = crypto.randomUUID()
-  const server = spawn('dotnet', [dll, '--urls', 'http://127.0.0.1:0'], {
-    cwd: dir, windowsHide: true, stdio: ['ignore', 'pipe', 'inherit'],
-    env: { ...process.env, Munus__DataDirectory: dir, Munus__Bootstrap__Username: 'chair',
-      Munus__Bootstrap__Password: password, Munus__Registration__DailyLimitPerUser: '3', Logging__LogLevel__Default: 'Warning',
-      'Logging__LogLevel__Microsoft.Hosting.Lifetime': 'Information' },
-  })
-  const exited = once(server, 'exit')
-  t.after(async () => {
-    server.kill()
-    await exited
-    await rm(dir, { recursive: true, force: true })
-  })
-  let url
-  const lines = createInterface({ input: server.stdout })
-  for await (const line of lines) {
-    url = line.match(/Now listening on: (http:\/\/127\.0\.0\.1:\d+)/)?.[1]
-    if (url) break
-  }
-  assert.ok(url, 'server started')
-  server.stdout.resume()
-  const request = async (token, method, path, body, expected = 200, source = 'api') => {
-    const response = await fetch(url + '/api/v1' + path, {
-      method, headers: { 'Content-Type': 'application/json', 'X-Munus-Client': source,
-        ...(token && { Authorization: 'Bearer ' + token }) },
-      body: JSON.stringify(body),
-    })
-    const text = await response.text()
-    if (Array.isArray(expected)) {
-      assert.ok(expected.includes(response.status), method + ' ' + path + ' ' + text)
-      return response.status
-    }
-    assert.equal(response.status, expected, method + ' ' + path + ' ' + text)
-    return text && JSON.parse(text)
-  }
+  const { dir, url, request, password } = await startMeetingServer(t)
   const chair = await request(null, 'POST', '/auth/login', { username: 'chair', password })
   const admin = chair.accessToken
   const conference = await request(admin, 'POST', '/workspaces', { name: 'Council' }, 201)
@@ -645,7 +602,7 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     await request(admin, 'GET', audit, undefined, 403)
     assert.ok((await request(admin, 'GET', base + '/audit')).length > 0)
     const records = await request(admin, 'GET', '/admin/audit?actorId=' + chair.user.id)
-    assert.equal(records.filter(r => r.action === 'plugin.enabled').length, 1)
+    assert.equal(records.filter(r => r.action === 'plugin.enabled' && r.target.endsWith('(conference-audit)')).length, 1)
     assert.ok(records.some(r => r.action === 'account.created' && r.target === 'staff'))
     assert.ok(records.some(r => r.action === 'conference.owner-transferred'))
     assert.ok(records.some(r => r.action === 'member.moved'))

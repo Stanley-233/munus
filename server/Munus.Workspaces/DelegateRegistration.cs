@@ -13,7 +13,7 @@ public sealed record DelegateRow(string? Username, string? Password, string? Rep
 
 public sealed record DelegateRegistrationRequest(DelegateRow?[]? Rows, bool Confirm = false);
 
-internal static class DelegateRegistration
+public static class DelegateRegistration
 {
     private const string Action = "member.registered";
 

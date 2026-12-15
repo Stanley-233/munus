@@ -18,6 +18,7 @@ import type {
 } from './types.ts'
 import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, ConferenceUserOption, Round } from './conference.ts'
 import type { AnchorPage, TimelineChange, TimelineState } from './timeline.ts'
+import type { Application, Decision, RegistrationState } from './registration.ts'
 
 export class MunusApiError extends Error {
   readonly status: number
@@ -213,9 +214,30 @@ export class MunusClient {
     })
   }
 
-  registerDelegates(workspaceId: string, rows: DelegateRow[], confirm: boolean) {
-    return this.requestEmpty(`/api/v1/workspaces/${workspaceId}/members/register`, {
-      method: 'POST', authenticated: true, body: { rows, confirm },
+  registration(workspaceId: string) {
+    const root = `/api/v1/workspaces/${workspaceId}/registration`
+    const get = { authenticated: true, method: 'GET' }
+    const post = { authenticated: true, method: 'POST' }
+    return {
+      state: (signal: AbortSignal) => this.requestJson<RegistrationState>(root, { ...get, signal }),
+      enable: (enabled: boolean) => this.requestEmpty(root + '/enabled', { ...post, method: 'PUT', body: { enabled } }),
+      save: (body: FormData) => this.requestEmpty(root + '/form', { ...post, method: 'PUT', body }),
+      entries: (decision: string, page: number, receipt: string, signal: AbortSignal) =>
+        this.requestJson<{ items: Application[]; total: number }>(root + '/entries?page=' + page +
+          (decision ? '&decision=' + decision : '') + (receipt ? '&receipt=' + encodeURIComponent(receipt) : ''), { ...get, signal }),
+      remove: (ids: string[]) => this.requestEmpty(root + '/remove', { ...post, body: { ids } }),
+      review: (ids: string[], decision: Decision) => this.requestEmpty(root + '/review', { ...post, body: { ids, decision } }),
+      exportRows: (ids: string[]) => this.requestJson<Pick<Application, 'id' | 'decision' | 'submittedAt' | 'answers'>[]>(
+        root + '/export', { ...post, body: { ids } }),
+      invite: (id: string) => this.requestJson<CreatedInvitationResponse>(root + '/entries/' + id + '/invitation', post),
+      file: async (id: string) => (await this.send(root + '/files/' + id, { ...get, accept: '*/*' })).blob(),
+    }
+  }
+
+  registerDelegates(workspaceId: string, rows: DelegateRow[], confirm: boolean, ids?: string[]) {
+    const path = ids ? 'registration/admit' : 'members/register'
+    return this.requestEmpty(`/api/v1/workspaces/${workspaceId}/${path}`, {
+      method: 'POST', authenticated: true, body: { rows, confirm, ids },
     })
   }
 
@@ -424,6 +446,18 @@ export class MunusClient {
     }
     const send = (path: string, method = 'GET', body?: unknown) => this.requestJson(root + path, { ...options, method, body })
     switch (tool) {
+      case 'get_registration_form': return send('/registration')
+      case 'save_registration_form': {
+        const current = await this.requestJson<RegistrationState>(root + '/registration', { ...options, method: 'GET' })
+        if (!current.enabled) throw new Error('本会尚未启用报名。')
+        if (current.published && args.publish !== true) throw new Error('报名表已发布，请在对话中起草修改，确认后再发布。')
+        const body = new FormData()
+        body.set('data', JSON.stringify({ version: args.expectedVersion, definition: args.definition,
+          publish: args.publish === true, closesAt: args.closesAt ?? current.closesAt, removeTemplate: false }))
+        await this.requestEmpty(root + '/registration/form', { ...options, method: 'PUT', body })
+        return send('/registration')
+      }
+      case 'analyze_registration': return send('/registration/analysis', 'POST', args)
       case 'get_round_state': return send('/rounds/state')
       case 'get_round_plan': return send('/rounds/plan')
       case 'publish_round_plan': return send('/rounds/plan', 'PUT', args)
@@ -499,7 +533,7 @@ export class MunusClient {
       'X-Munus-Client': options.source ?? 'ui',
     }
     if (options.windowKey) headers['X-Munus-Window'] = options.windowKey
-    if (options.body !== undefined) {
+    if (options.body !== undefined && !(options.body instanceof FormData)) {
       headers['Content-Type'] = 'application/json'
     }
     const token = this.accessToken
@@ -516,7 +550,7 @@ export class MunusClient {
       headers,
       cache: 'no-store',
       signal: options.signal,
-      ...(options.body !== undefined ? { body: JSON.stringify(options.body) } : {}),
+      ...(options.body !== undefined ? { body: options.body instanceof FormData ? options.body : JSON.stringify(options.body) } : {}),
     })
 
     if (!response.ok) {

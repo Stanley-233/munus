@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>会议报名 · Munus</title>
+  <link rel="icon" href="/apply/brand.svg">
+  <link rel="stylesheet" href="/apply/form.css">
+  <script type="module" src="/apply/form.js"></script>
+</head>
+<body>
+  <header><img src="/apply/brand.svg" width="112" height="22" alt="Munus"><span>会议报名</span></header>
+  <main>
+    <section id="status" role="status">正在读取报名表…</section>
+    <form hidden>
+      <div id="meeting"></div>
+      <h1></h1>
+      <p id="description"></p>
+      <p id="deadline"></p>
+      <a id="template" hidden download></a>
+      <div id="fields"></div>
+      <p>负责审核的学团成员可查阅报名材料。使用 AI 助手分析时，所选问题的回答会发送给学团使用的模型，附件不会发送。</p>
+      <p role="alert"></p>
+      <button>提交报名</button>
+    </form>
+  </main>
+</body>
+</html>

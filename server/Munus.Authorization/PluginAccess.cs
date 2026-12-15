@@ -7,6 +7,13 @@ using Munus.Plugin.Abstractions;
 
 namespace Munus.Authorization;
 
+// Runs inside the same transaction as the instance switch.
+public interface IPluginShutdown
+{
+    string Key { get; }
+    Task DisableAsync(PlatformDb db, CancellationToken ct);
+}
+
 public sealed class PluginCatalog(IEnumerable<PluginDefinition> definitions)
 {
     public IReadOnlyDictionary<string, PluginDefinition> Plugins { get; } = definitions.ToDictionary(d => d.Key);
@@ -14,7 +21,7 @@ public sealed class PluginCatalog(IEnumerable<PluginDefinition> definitions)
 
 public static class PluginAccess
 {
-    public static RouteHandlerBuilder RequirePlugin(this RouteHandlerBuilder endpoint, string key) =>
+    public static T RequirePlugin<T>(this T endpoint, string key) where T : IEndpointConventionBuilder =>
         endpoint.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;

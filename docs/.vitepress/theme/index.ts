@@ -1,6 +1,6 @@
 import DefaultTheme, { useSidebar } from 'vitepress/theme'
 import { computed, h, onMounted, provide } from 'vue'
-import { _escapeHtml, dataSymbol, useData, useRoute, withBase } from 'vitepress'
+import { _escapeHtml, dataSymbol, useData, useRoute, withBase, type DefaultTheme as Theme } from 'vitepress'
 import { chapters } from '../manual'
 import Screen from './Screen.vue'
 import '@fontsource/manrope/800.css'
@@ -32,14 +32,13 @@ export default {
         text: _escapeHtml(title),
         link: path + '#' + encodeURIComponent(slug),
       }))
+      function withSections(item: Theme.SidebarItem): Theme.SidebarItem {
+        if (item.link === path) return { ...item, collapsed: false, items: sections }
+        return item.items ? { ...item, items: item.items.map(withSections) } : item
+      }
       return {
         ...data.theme.value,
-        sidebar: sidebar.value.map(group => ({
-          ...group,
-          items: group.items?.map(item => item.link === path
-            ? { ...item, collapsed: false, items: sections }
-            : item),
-        })),
+        sidebar: sidebar.value.map(withSections),
       }
     })
     provide(dataSymbol, { ...data, theme })

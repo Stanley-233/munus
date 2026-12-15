@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\core\Munus.Kernel\Munus.Kernel.csproj" />
+    <ProjectReference Include="..\..\plugins\registration\Munus.Registration.csproj" />
     <ProjectReference Include="..\Munus.Conference\Munus.Conference.csproj" />
     <ProjectReference Include="..\Munus.Round\Munus.Round.csproj" />
     <ProjectReference Include="..\Munus.Time\Munus.Time.csproj" />

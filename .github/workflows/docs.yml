@@ -6,6 +6,7 @@ on:
       - 'docs/**'
       - 'server/**'
       - 'core/**'
+      - 'plugins/**'
       - 'apps/desktop-web/public/munus.svg'
       - 'scripts/docs.py'
       - 'CHANGELOG.md'

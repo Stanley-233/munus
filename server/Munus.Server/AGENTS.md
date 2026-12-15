@@ -28,6 +28,10 @@ dotnet run --project server/Munus.Server
 
 `Munus__Registration__DailyLimitPerUser` 控制每个操作账号在所有会议中滚动 24 小时内能批量注册的代表总数，默认 500，设为 0 可关闭批量注册。每次最多 100 人，预览不消耗额度。
 
+## 会议报名
+
+后台【插件管理】可启用[会议报名](../../plugins/registration/README.md)。公开收表页面位于 `/apply/{publicId}`，请转发 `/apply/*` 和 `/api/*`，并为附件上传预留至少 11 MB 的请求体大小。空白表和报名附件存放在数据目录下的 `registration/`。禁止将此目录映射为公开静态资源。停服后备份整个数据目录。
+
 ## 查看 API
 
 开发环境提供 [Scalar 交互文档](http://127.0.0.1:5073/scalar) 和 [OpenAPI JSON](http://127.0.0.1:5073/openapi/v1.json)。在 Scalar 中使用登录响应的 `accessToken` 进行 Bearer 授权。

@@ -47,6 +47,7 @@ public sealed class PlatformDb(DbContextOptions<PlatformDb> options)
     {
         base.OnModelCreating(builder);
         ConferenceSchema.Configure(builder);
+        RegistrationSchema.Configure(builder);
         ConferenceDesignSchema.Configure(builder);
         builder.Entity<InstanceEvent>().HasOne<Account>().WithMany().HasForeignKey(e => e.ActorId)
             .OnDelete(DeleteBehavior.Restrict);
