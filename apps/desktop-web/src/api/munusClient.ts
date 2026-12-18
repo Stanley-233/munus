@@ -18,7 +18,7 @@ import type {
   SeatDetails,
   WorkspaceResponse,
 } from './types.ts'
-import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, ConferenceUserOption, Round } from './conference.ts'
+import type { InstructionInput, TemplateSummary, PublishedTemplate, TemplateDefinition, MessageTag, MessageTemplate, MessageTemplateInput, MessageInput, AuditFilters, AuditRow, InstructionDetail, InstructionPage, MessageDetail, MessageRow, ConferenceUserOption, Round } from './conference.ts'
 import type { AnchorPage, TimelineChange, TimelineState } from './timeline.ts'
 import type { Application, Decision, RegistrationState } from './registration.ts'
 
@@ -417,6 +417,10 @@ export class MunusClient {
       saveTemplate: (definition: TemplateDefinition, prior?: {id: string; version: number}) => write('/instruction-templates' + (prior ? '/' + prior.id : ''), prior ? 'PUT' : 'POST', { definition, expectedVersion: prior?.version }),
       defaultTemplate: (id: string) => write('/instruction-templates/default', 'PUT', { id }),
       archiveTemplate: (id: string) => write('/instruction-templates/' + id, 'DELETE'),
+      messageTemplates: (signal: AbortSignal) => get<MessageTemplate[]>('/message-templates', signal),
+      saveMessageTemplate: (draft: MessageTemplateInput, prior?: MessageTemplate) =>
+        write('/message-templates' + (prior ? '/' + prior.id : ''), prior ? 'PUT' : 'POST', { ...draft, expectedVersion: prior?.version }),
+      archiveMessageTemplate: (id: string) => write('/message-templates/' + id, 'DELETE'),
       tags: (signal: AbortSignal, includeArchived = false) => get<MessageTag[]>('/message-tags?includeArchived=' + includeArchived, signal),
       saveTag: (name: string, id?: string) => write('/message-tags' + (id ? '/' + id : ''), id ? 'PATCH' : 'POST', { name }),
       archiveTag: (id: string) => write('/message-tags/' + id, 'DELETE'),
@@ -441,7 +445,7 @@ export class MunusClient {
       message: (id: string, signal: AbortSignal) => get<MessageDetail>(`/messages/${id}`, signal),
       markRead: (id: string) => this.requestEmpty(base + '/messages/' + id + '/read', { method: 'PUT', authenticated: true }),
       recipients: (signal: AbortSignal) => get<ConferenceUserOption[]>('/messages/recipients', signal),
-      publish: (body: { title: string; content: string; roundId: string | null; audience: string; tagIds?: string[]; recipients: { userId: string }[] }, files?: File[]) => submitWithFiles('/messages', body, files),
+      publish: (body: MessageInput, files?: File[]) => submitWithFiles('/messages', body, files),
       revoke: (id: string) => this.requestEmpty(base + '/messages/' + id, { method: 'DELETE', authenticated: true }),
       audit: (params: URLSearchParams, signal: AbortSignal) => get<AuditRow[]>('/audit?' + params, signal),
       auditFilters: (signal: AbortSignal) => get<AuditFilters>('/audit/filters', signal),
@@ -498,6 +502,10 @@ export class MunusClient {
         { definition: args.definition, expectedVersion: args.expectedVersion })
       case 'set_default_instruction_template': return send('/instruction-templates/default', 'PUT', { id: uuid(args.id) })
       case 'archive_instruction_template': return send('/instruction-templates/' + uuid(args.id), 'DELETE')
+      case 'list_message_templates': return { items: await send('/message-templates') }
+      case 'save_message_template': return send('/message-templates' + (args.id ? '/' + uuid(args.id) : ''), args.id ? 'PUT' : 'POST',
+        { name: args.name, title: args.title, content: args.content, expectedVersion: args.expectedVersion })
+      case 'archive_message_template': return send('/message-templates/' + uuid(args.id), 'DELETE')
       case 'list_message_tags': return { items: await send('/message-tags?includeArchived=' + (args.includeArchived === true)) }
       case 'manage_message_tag': {
         if (args.action === 'create') return send('/message-tags', 'POST', { name: args.name })

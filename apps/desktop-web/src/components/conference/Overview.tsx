@@ -55,6 +55,7 @@ const actionLabels: Record<string, string> = {
   'instruction-template.published': '发布指令模板', 'instruction-template.archived': '归档指令模板',
   'instruction-template.default': '设置默认指令模板', 'message-tag.created': '新建消息标签',
   'message-tag.renamed': '修改消息标签', 'message-tag.archived': '归档消息标签',
+  'message-template.created': '新建消息模板', 'message-template.updated': '编辑消息模板', 'message-template.archived': '归档消息模板',
   'conference.created': '创建会议', 'conference.owner-transferred': '移交会议所有权',
   'round.plan-published': '发布回合计划', 'round.start': '启动回合计划', 'round.advance': '推进回合', 'round.finish': '结束回合计划',
   'round.pause': '暂停回合倒计时', 'round.resume': '恢复回合倒计时', 'round.extend': '回合加时', 'round.auto-advanced': '自动推进回合',

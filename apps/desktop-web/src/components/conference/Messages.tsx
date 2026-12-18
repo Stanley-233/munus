@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ChevronRight, Mail, MailOpen, Search, Send } from 'lucide-react'
 import type { ConferenceUserOption, MessageRow, Round } from '../../api/conference.ts'
+import { previewMessage } from '../../api/messageTemplate.ts'
 import { simulationStamp } from '../../api/timeline.ts'
 import { dateTime, formValues, useAttachments, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
 import { AttachmentList, AttachmentPicker } from './Attachments.tsx'
@@ -82,17 +83,46 @@ function Compose({ api, rounds, onClose, onSaved }: { api: ConferenceApi; rounds
   const [tagIds, setTagIds] = useState<string[]>([])
   const [files, setFiles] = useState<File[]>([])
   const members = useConferenceQuery('recipients', api.recipients)
+  const templates = useConferenceQuery('message-templates', api.messageTemplates)
+  const [templateId, setTemplateId] = useState('')
+  const [values, setValues] = useState<Record<string, string>>({})
+  const [manual, setManual] = useState({ title: '', content: '' })
+  const template = templates.data?.find(t => t.id === templateId)
+  const preview = template && previewMessage(template, values)
+  const overLimit = preview && (preview.title === null || preview.content === null)
   const write = useWrite()
   return <MeetingDialog title="发布消息" onClose={onClose} busy={write.busy}><form className="meeting-form" onSubmit={event => {
     const value = formValues(event)
     void write.run(async () => {
-      await api.publish({ title: value('title'), content: value('content'), audience, tagIds, roundId: value('roundId') || null,
+      const text = template ? { templateId: template.id, templateVersion: template.version, fieldValues: values }
+        : { title: manual.title.trim(), content: manual.content.trim() }
+      await api.publish({ ...text, audience, tagIds, roundId: value('roundId') || null,
         recipients: audience === 'conference' ? [] : selected.map(userId => ({ userId })) }, files)
       onSaved()
     })
   }}>
-    <label>标题<input name="title" maxLength={250} required /></label>
-    <label>正文<textarea name="content" rows={5} maxLength={100000} required /></label>
+    {templates.data?.length ? <label>消息模板<select value={templateId} onChange={e => {
+      setTemplateId(e.target.value); setValues({})
+    }}><option value="">手动编写</option>
+      {templates.data.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+    </select></label> : templates.error && <ReadState error={templates.error} retry={templates.refresh} />}
+    {preview ? <>
+      {preview.fields.map(key => <label key={key}>{key}
+        <textarea rows={2} required maxLength={100000} value={Object.hasOwn(values, key) ? values[key] : ''}
+          onChange={e => setValues({ ...values, [key]: e.target.value })} /></label>)}
+      <div className="template-preview">
+        <div className="template-field-bar"><small>消息预览</small>
+          <button type="button" className="meeting-text-button" disabled={!preview.complete || overLimit} onClick={() => {
+            if (preview.title === null || preview.content === null) return
+            setManual({ title: preview.title, content: preview.content }); setTemplateId('')
+          }}>转为手动编辑</button></div>
+        <strong>{preview.title ?? '标题超过 250 个字符'}</strong>
+        <p className="meeting-prose">{preview.content ?? '正文超过 100000 个字符'}</p>
+      </div>
+    </> : <>
+      <label>标题<input name="title" maxLength={250} required value={manual.title} onChange={e => setManual({ ...manual, title: e.target.value })} /></label>
+      <label>正文<textarea name="content" rows={5} maxLength={100000} required value={manual.content} onChange={e => setManual({ ...manual, content: e.target.value })} /></label>
+    </>}
     <AttachmentPicker files={files} onChange={setFiles} busy={write.busy} />
     {tags.data?.length ? <fieldset><legend>消息标签</legend>{tags.data.map(t => <label key={t.id} className="meeting-check">
       <input type="checkbox" checked={tagIds.includes(t.id)} onChange={e => setTagIds(e.target.checked ? [...tagIds, t.id] : tagIds.filter(id => id !== t.id))} />{t.name}</label>)}</fieldset>
@@ -103,7 +133,7 @@ function Compose({ api, rounds, onClose, onSaved }: { api: ConferenceApi; rounds
         setSelected(e.target.checked ? [...selected, m.userId] : selected.filter(id => id !== m.userId))} />{m.name}</label>) :
       <ReadState error={members.error} retry={members.refresh} />}</fieldset>}
     <RoundField rounds={rounds} />{write.error && <p role="alert">{write.error}</p>}
-    <button className="meeting-primary" disabled={write.busy || (audience === 'recipients' && !selected.length)}>发布消息</button>
+    <button className="meeting-primary" disabled={write.busy || overLimit || (preview && !preview.complete) || (audience === 'recipients' && !selected.length)}>发布消息</button>
   </form></MeetingDialog>
 }
 export function MessageReader({ api, id, userId, canPublish, onClose, onRevoked }: {

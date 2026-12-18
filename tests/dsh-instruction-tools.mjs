@@ -47,6 +47,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     agent.model.select({ provider: 'munus-test', model: 'scripted' })
     const tools = ['list_instruction', 'get_instruction', 'submit_instruction', 'resubmit_instruction', 'review_instruction']
     const designTools = ['list_instruction_templates', 'get_instruction_template', 'list_message_tags', 'list_messages', 'get_message',
+      'list_message_templates', 'save_message_template', 'archive_message_template',
       'get_instruction_intake', 'set_instruction_intake',
       'get_timeline', 'list_time_anchors', 'update_timeline', 'get_round_state', 'get_round_plan', 'publish_round_plan', 'control_round',
       'publish_instruction_template', 'archive_instruction_template', 'set_default_instruction_template', 'manage_message_tag', 'publish_message', 'list_message_recipients']
@@ -161,16 +162,23 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     const definition = { name: '照会', titleMode: 'fixed', titlePattern: '【{席位}】{subject}', allowAttachments: true,
       fields: [{ key: 'subject', label: '事由', description: '简述来函目的。', kind: 'text', required: true },
         { key: 'field1', label: 'field1', kind: 'text' }] }
-    await prompt(['publish_instruction_template', { definition }], ['manage_message_tag', { action: 'create', name: '简报' }])
+    await prompt(['publish_instruction_template', { definition }], ['manage_message_tag', { action: 'create', name: '简报' }],
+      ['save_message_template', { name: '简报', title: '每日{1}', content: '{议程}' }], ['list_message_templates', {}])
     assert.deepEqual(designCatalog, [...designTools].sort())
     const template = outcomes.get('publish_instruction_template').value
     const tag = outcomes.get('manage_message_tag').value
     assert.ok(template.id && tag.id)
-    await prompt(['publish_message', { title: '每日简报', content: '议程安排', tagIds: [tag.id], audience: 'conference' }])
+    const brief = outcomes.get('list_message_templates').value.items[0]
+    assert.equal(brief.id, outcomes.get('save_message_template').value.id)
+    await prompt(['publish_message', { templateId: brief.id, templateVersion: brief.version, fieldValues: { 1: '简报', 议程: '议程安排' },
+      tagIds: [tag.id], audience: 'conference' }])
     const message = outcomes.get('publish_message').value
+    assert.equal(message.title, '每日简报')
+    assert.equal(message.content, '议程安排')
     select(delegate)
     await prompt(['get_instruction_template', { id: template.id }], ['list_messages', { tagId: tag.id }], ['get_message', { id: message.id }])
     assert.ok(!designCatalog.includes('publish_instruction_template') && !designCatalog.includes('manage_message_tag'))
+    assert.ok(!designCatalog.some(tool => tool.includes('message_template')))
     assert.equal(outcomes.get('get_instruction_template').value.definition.name, '照会')
     assert.equal(outcomes.get('get_instruction_template').value.definition.allowAttachments, true)
     assert.equal(outcomes.get('get_instruction_template').value.definition.fields[0].description, '简述来函目的。')

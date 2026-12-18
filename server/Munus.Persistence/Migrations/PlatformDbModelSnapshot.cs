@@ -646,6 +646,42 @@ namespace Munus.Persistence.Migrations
                     b.ToTable("MessageTagLink");
                 });
 
+            modelBuilder.Entity("Munus.Persistence.MessageTemplate", b =>
+                {
+                    b.Property<Guid>("ConferenceId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("ConferenceId", "Id");
+
+                    b.HasIndex("ConferenceId", "Name")
+                        .IsUnique()
+                        .HasFilter("\"Archived\" = 0");
+
+                    b.ToTable("MessageTemplate");
+                });
+
             modelBuilder.Entity("Munus.Persistence.PluginSetting", b =>
                 {
                     b.Property<string>("Key")
@@ -1181,6 +1217,15 @@ namespace Munus.Persistence.Migrations
                     b.HasOne("Munus.Persistence.MessageTag", null)
                         .WithMany()
                         .HasForeignKey("ConferenceId", "TagId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Munus.Persistence.MessageTemplate", b =>
+                {
+                    b.HasOne("Munus.Persistence.Workspace", null)
+                        .WithMany()
+                        .HasForeignKey("ConferenceId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });

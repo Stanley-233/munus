@@ -119,14 +119,31 @@ public static class MessageEndpoints
     public static async Task<IResult> PublishAsync(Guid workspaceId, PublishMessageRequest request, HttpContext http,
         PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
+        var title = request.Title;
+        var content = request.Content;
+        if (request.TemplateId is Guid templateId)
+        {
+            if (title != null || content != null) return TypedResults.BadRequest("请在消息模板和手写消息中选择一种。");
+            var template = await db.Set<MessageTemplate>().FindAsync([workspaceId, templateId], ct);
+            if (template == null || template.Archived) return TypedResults.NotFound("消息模板不可用，请重新选择。");
+            if (request.TemplateVersion.HasValue && request.TemplateVersion != template.Version)
+                return TypedResults.Conflict("消息模板已更改，请重新加载并确认内容。");
+            title = MessageText.Render(template.Title, request.FieldValues, MessageText.TitleLimit, out var error);
+            if (error != null) return TypedResults.BadRequest(error);
+            content = MessageText.Render(template.Content, request.FieldValues, MessageText.ContentLimit, out error);
+            if (error != null) return TypedResults.BadRequest(error);
+        }
+        else if (request.TemplateVersion != null || request.FieldValues != null)
+            return TypedResults.BadRequest("请指定消息模板。");
+
         var tagIds = request.TagIds ?? [];
         if (tagIds.Length > 50 || tagIds.Distinct().Count() != tagIds.Length || (tagIds.Length > 0 &&
             await db.Set<MessageTag>().CountAsync(t => t.ConferenceId == workspaceId && !t.Archived && tagIds.Contains(t.Id), ct) != tagIds.Length))
             return TypedResults.BadRequest("请选择本会议中启用的标签。");
         var recipients = request.Recipients ?? [];
-        if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Length > 250 ||
-            string.IsNullOrWhiteSpace(request.Content) || request.Content.Length > 100_000)
-            return TypedResults.BadRequest("Provide a title and content within their limits.");
+        if (string.IsNullOrWhiteSpace(title) || title.Length > MessageText.TitleLimit ||
+            string.IsNullOrWhiteSpace(content) || content.Length > MessageText.ContentLimit)
+            return TypedResults.BadRequest("请填写标题和正文，标题最多 250 个字符，正文最多 100000 个字符。");
         if (request.Audience is not ("conference" or "recipients") ||
             (request.Audience == "conference") != (recipients.Length == 0) || recipients.Length > 1000 ||
             recipients.Any(r => r == null || r.ReadableAt < 0))
@@ -140,13 +157,13 @@ public static class MessageEndpoints
 
         var now = clock.GetUtcNow().ToUnixTimeMilliseconds();
         var message = new ConferenceMessage { ConferenceId = workspaceId, RoundId = request.RoundId,
-            CreatedAt = now, IsBroadcast = request.Audience == "conference", Title = request.Title.Trim(),
-            Content = request.Content, SenderId = http.ActorId(), SimulationAtMs = await ConferenceClock.CaptureAsync(db, workspaceId, now, ct) };
+            CreatedAt = now, IsBroadcast = request.Audience == "conference", Title = title.Trim(),
+            Content = content, SenderId = http.ActorId(), SimulationAtMs = await ConferenceClock.CaptureAsync(db, workspaceId, now, ct) };
         db.Messages.Add(message);
         db.AddRange(tagIds.Select(id => new MessageTagLink(workspaceId, message.Id, id)));
         db.MessageRecipients.AddRange(recipients.Select(r =>
             new MessageRecipient(workspaceId, message.Id, r.UserId, r.ReadableAt ?? now)));
-        audit.Record(workspaceId, "message.published", "message", message.Id);
+        audit.Record(workspaceId, "message.published", "message", message.Id, request.TemplateId);
         await db.SaveChangesAsync(ct);
         return TypedResults.Created($"/api/v1/workspaces/{workspaceId}/messages/{message.Id}", message);
     }
@@ -168,6 +185,7 @@ public static class MessageEndpoints
     }
 }
 
-public sealed record PublishMessageRequest(Guid? RoundId, string? Audience, string? Title, string? Content,
-    RecipientRequest[]? Recipients, Guid[]? TagIds);
-public sealed record RecipientRequest(Guid UserId, long? ReadableAt);
+public sealed record PublishMessageRequest(string Audience, Guid? RoundId = null, string? Title = null, string? Content = null,
+    RecipientRequest[]? Recipients = null, Guid[]? TagIds = null, Guid? TemplateId = null, int? TemplateVersion = null,
+    Dictionary<string, string?>? FieldValues = null);
+public sealed record RecipientRequest(Guid UserId, long? ReadableAt = null);

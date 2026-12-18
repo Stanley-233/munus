@@ -34,6 +34,10 @@
 
 ## 消息与标签
 
+消息模板按会议保存。拥有管理消息模板或发布会议消息权限的成员用 `GET /message-templates` 读取可用模板。管理者用 `POST /message-templates` 提交 `{name,title,content}`，用 `PUT /message-templates/{id}` 追加 `expectedVersion` 更新，或用 `DELETE /message-templates/{id}` 归档。只保留当前版本。
+
+发布时可以用 `templateId` 和 `fieldValues` 代替 `title`、`content`，可选的 `templateVersion` 与当前版本不符时返回 409。占位符如 `{1}`、`{胜方}`，字段值为字符串，缺少对应键时返回 400。消息保存替换结果，标签、附件和投递范围沿用普通消息规则。
+
 | 方法和路径 | 请求与行为 |
 | --- | --- |
 | `GET /message-tags`、`POST /message-tags`、`PATCH /message-tags/{id}`、`DELETE /message-tags/{id}` | 列出、创建、改名或归档标签。写名称时传 `{name}`。列表支持 `includeArchived=true`。 |
@@ -55,7 +59,7 @@
 
 ## 权限与审计
 
-会议所有者可以管理指令模板和消息标签，用户组可分别获得 `conference.instructions.templates.manage` 或 `conference.messages.templates.manage`。标签用于展示和筛选。发布消息需要 `conference.messages.publish`。主席团推荐组合 `conference.chair` 包含推进会期、管理指令提交、批改指令和发布消息。操作日志另需 `conference.audit.read`。[权限注册](ConferenceEndpoints.cs)
+会议所有者可以管理指令模板、消息模板和消息标签。指令模板使用 `conference.instructions.templates.manage`，消息模板和标签共用 `conference.messages.templates.manage`。标签用于展示和筛选。发布消息需要 `conference.messages.publish`。主席团推荐组合 `conference.chair` 包含推进会期、管理指令提交、批改指令和发布消息。操作日志另需 `conference.audit.read`。[权限注册](ConferenceEndpoints.cs)
 
 | 方法和路径 | 请求与行为 |
 | --- | --- |

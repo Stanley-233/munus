@@ -46,6 +46,7 @@ const advanced = {
   collapsed: false,
   text: '学团 · 进阶', items: [
     { text: '设计指令模板', link: '/chair/templates' },
+    { text: '用消息模板写战报', link: '/chair/message-templates' },
     { text: '编排回合计划', link: '/chair/plan' },
     { text: '用助手编辑会议', link: '/chair/agent' },
     { text: '设置消息标签', link: '/chair/tags' },

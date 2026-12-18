@@ -13,6 +13,17 @@ public sealed class InstructionTemplate
 
 public sealed record TemplateVersion(Guid ConferenceId, Guid TemplateId, int Version, string Name, string DefinitionJson);
 
+public sealed class MessageTemplate
+{
+    public Guid ConferenceId { get; init; }
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public required string Name { get; set; }
+    public required string Title { get; set; }
+    public required string Content { get; set; }
+    public int Version { get; set; } = 1;
+    public bool Archived { get; set; }
+}
+
 public sealed class MessageTag
 {
     public Guid ConferenceId { get; init; }
@@ -37,6 +48,12 @@ internal static class ConferenceDesignSchema
         versions.HasOne<InstructionTemplate>().WithMany().HasForeignKey(t => new { t.ConferenceId, t.TemplateId });
         model.Entity<InstructionRevision>().HasOne<TemplateVersion>().WithMany()
             .HasForeignKey(r => new { r.ConferenceId, r.TemplateId, r.TemplateVersion }).OnDelete(DeleteBehavior.Restrict);
+
+        var messages = model.Entity<MessageTemplate>();
+        messages.HasKey(t => new { t.ConferenceId, t.Id });
+        messages.HasOne<Workspace>().WithMany().HasForeignKey(t => t.ConferenceId);
+        messages.Property(t => t.Name).UseCollation("NOCASE");
+        messages.HasIndex(t => new { t.ConferenceId, t.Name }).IsUnique().HasFilter("\"Archived\" = 0");
 
         var tags = model.Entity<MessageTag>();
         tags.HasKey(t => new { t.ConferenceId, t.Id });

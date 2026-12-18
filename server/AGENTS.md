@@ -33,6 +33,7 @@
 dotnet build server/Munus.Server
 node --test tests/plugins.test.mjs
 node --test tests/attachments.test.mjs
+node --test tests/message-templates.test.mjs
 node --test tests/conference-workflow.test.mjs tests/registration.test.mjs tests/delegate-sheet.test.mjs
 ```
 

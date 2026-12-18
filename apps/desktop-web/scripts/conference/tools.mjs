@@ -31,6 +31,7 @@ const permissions = {
   set_default_instruction_template: 'conference.instructions.templates.manage',
   archive_instruction_template: 'conference.instructions.templates.manage',
   manage_message_tag: 'conference.messages.templates.manage',
+  save_message_template: 'conference.messages.templates.manage', archive_message_template: 'conference.messages.templates.manage',
   list_message_recipients: 'conference.messages.publish', publish_message: 'conference.messages.publish',
 }
 const definitions = {
@@ -88,6 +89,10 @@ const definitions = {
     definition: templateDefinition, id: text('更新时使用的模板 ID'), expectedVersion: { type: 'integer' } } },
   set_default_instruction_template: { description: '设置本会默认指令模板。', parameters: { id: recordId } },
   archive_instruction_template: { description: '归档指令模板，保留历史版本。', parameters: { id: recordId } },
+  list_message_templates: { description: '列出本会可用的消息模板，包括标题、正文和版本。', parameters: {} },
+  save_message_template: { description: '创建或编辑消息模板。标题和正文用 {1} 或 {地点} 等占位符，重复字段只填一次。更新时传 ID 和当前版本。', parameters: {
+    id: text('要更新的模板 ID'), expectedVersion: { type: 'integer' }, name: text('模板名', true), title: text('标题', true), content: text('正文', true) } },
+  archive_message_template: { description: '归档本会的消息模板，已发消息保持不变。', parameters: { id: recordId } },
   list_message_tags: { description: '列出本会的消息标签，可包含已归档标签。', parameters: { includeArchived: { type: 'boolean' } } },
   manage_message_tag: { description: '创建、改名或归档展示及筛选用的消息标签。', parameters: {
     action: { type: 'string', required: true, enum: ['create','rename','archive'] }, id: text('改名或归档的标签 ID'), name: text('新名称') } },
@@ -97,7 +102,9 @@ const definitions = {
   get_message: { description: '读取一条可见消息的正文和标签。', parameters: { id: recordId } },
   list_message_recipients: { description: '查询可投递的席位及其 ID。', parameters: {} },
   publish_message: { description: '正式发布公开或非对称消息。编写草稿时在对话中起草。', parameters: {
-    title: text('标题', true), content: text('正文', true), audience: { type: 'string', required: true, enum: ['conference','recipients'] },
+    title: text('手写时必填标题'), content: text('手写时必填正文'), audience: { type: 'string', required: true, enum: ['conference','recipients'] },
+    templateId: text('使用消息模板时填写 ID，省略标题和正文'), templateVersion: { type: 'integer' },
+    fieldValues: { type: 'object', additionalProperties: true, description: '消息模板占位符对应的字符串值，键名不含花括号。' },
     roundId: text('会期 ID'), tagIds: strings, recipients: { type: 'array', items: { type: 'object', additionalProperties: false,
       properties: { userId: text('席位用户 ID', true), readableAt: { type: 'integer', description: '可读取的 Unix 毫秒时间，省略为立即。' } } } } } },
   list_instruction: {
@@ -139,6 +146,8 @@ export function conferenceTools(context, call) {
     if (name === 'get_registration_form' && !context.permissionKeys?.some(key =>
       key === permissions.save_registration_form || key === permissions.analyze_registration)) continue
     if (name === 'review_instruction' && !context.canReview) continue
+    if (name === 'list_message_templates' && !context.permissionKeys?.some(key =>
+      key === permissions.save_message_template || key === permissions.publish_message)) continue
     if (permissions[name] && !context.permissionKeys?.includes(permissions[name])) continue
     const tool = defineTool({
       ...definition, name,

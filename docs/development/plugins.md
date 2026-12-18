@@ -88,6 +88,25 @@ public sealed class ExamplePlugin : IServerPlugin
 - `MapEndpoints` 接收三个已绑定实例开关的路由组。`pages` 从根路径开始，`api` 位于 `/api/v1/{id}`，两者默认要求登录，公开页和收表接口需显式调用 `AllowAnonymous()`。`workspace` 位于 `/api/v1/workspaces/{workspaceId}/{id}`，继承成员资格检查。敏感操作还需分别检查操作权限。
 - 需要处理停用的插件可注册 `IPluginShutdown`。会议报名在开关更新的同一事务内撤下已发布的表单，保留材料。重新启用后需再次发布。
 
+## 在插件界面用消息模板发战报
+
+[消息模板](../chair/message-templates)是会议核心功能，插件无需声明额外依赖。以战斗结算界面为例，先用当前账号请求 `GET /api/v1/workspaces/{workspaceId}/message-templates`，让学团选择模板。按会议保存模板 ID，避免靠名称查找。列表返回每个模板的 `id`、`version`、`name`、`title` 和 `content`。
+
+用户点击发送时，把结算结果按字段名传给原消息接口。下面的示例使用桌面工作台的 `MunusClient`，假设已选中【海战战报】。
+
+```ts
+await client.conference(workspaceId).publish({
+  templateId: template.id,
+  templateVersion: template.version,
+  fieldValues: { 地点: battle.location, 胜方: battle.winner, 战况: battle.summary },
+  audience: 'conference',
+})
+```
+
+其他客户端用当前成员的 Bearer 令牌向 `POST /api/v1/workspaces/{workspaceId}/messages` 提交相同 JSON。发送需要【发布会议消息】权限。投递给指定席位时，改用 `audience: "recipients"`，并提交 `recipients: [{ userId }]`。不要同时提交手写标题和正文。
+
+字段名区分大小写，支持 1–64 个汉字、英文字母、数字、下划线、点或连字符。编号占位符 `{1}` 对应键 `"1"`。字段值用字符串，服务端只替换一次。漏传字段返回 400。传入的版本已过期时返回 409，此时重新读取模板并核对战报。省略版本时使用发送时的最新模板。归档的模板返回 404。
+
 ## 在插件中使用文件服务
 
 在清单中声明 `"dependencies": ["file"]`，项目引用 `Munus.Plugin.Hosting`。共享[文件契约](https://github.com/Stanley-233/munus/blob/main/server/Munus.Plugin.Hosting/IPluginFiles.cs)由宿主加载，具体实现由【文件】注册。业务插件无需打包 `Munus.File.dll`。
@@ -107,6 +126,7 @@ public sealed class ExamplePlugin : IServerPlugin
 dotnet build server/Munus.Server
 node --test tests/plugins.test.mjs
 node --test tests/attachments.test.mjs
+node --test tests/message-templates.test.mjs
 node --test tests/registration.test.mjs
 ```
 

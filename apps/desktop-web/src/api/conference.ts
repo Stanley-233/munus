@@ -18,6 +18,12 @@ export interface PublishedTemplate { id: string; version: number; isDefault: boo
 export type FieldValues = Record<string, string | string[]>
 export interface InstructionInput { title?: string; content?: string; type?: string | null; templateId?: string; templateVersion?: number; fieldValues?: FieldValues }
 export interface MessageTag { id: string; name: string; archived: boolean }
+export interface MessageText { title: string; content: string }
+export interface MessageTemplateInput extends MessageText { name: string }
+export interface MessageTemplate extends MessageTemplateInput { id: string; version: number }
+export type MessageInput = (MessageText | { templateId: string; templateVersion?: number; fieldValues: Record<string, string> }) & {
+  roundId?: string | null; audience: string; tagIds?: string[]; recipients?: { userId: string; readableAt?: number }[]
+}
 export interface Revision { templateId: string | null; templateVersion: number | null; fieldValues: FieldValues | null; number: number; title: string; content: string; type: string | null; submittedAt: number; simulationAtMs: number | null }
 export interface InstructionDetail {
   id: string; roundName: string | null; roundId: string | null; version: number; status: InstructionStatus; submitterId: string; revisionNumber: number
