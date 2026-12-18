@@ -17,6 +17,10 @@
     <ProjectReference Include="..\..\core\Munus.Kernel\Munus.Kernel.csproj" />
     <ProjectReference Include="../../plugins/registration/Munus.Registration.csproj"
                       ReferenceOutputAssembly="false" Private="false" OutputItemType="RegistrationPlugin" />
+    <ProjectReference Include="../../plugins/attachments/Munus.Attachments.csproj"
+                      ReferenceOutputAssembly="false" Private="false" OutputItemType="AttachmentsPlugin" />
+    <ProjectReference Include="../../plugins/file/Munus.File.csproj"
+                      ReferenceOutputAssembly="false" Private="false" OutputItemType="FilePlugin" />
     <ProjectReference Include="..\Munus.Conference\Munus.Conference.csproj" />
     <ProjectReference Include="..\Munus.Round\Munus.Round.csproj" />
     <ProjectReference Include="..\Munus.Time\Munus.Time.csproj" />
@@ -25,9 +29,21 @@
     <ProjectReference Include="..\Munus.Authorization\Munus.Authorization.csproj" />
   </ItemGroup>
 
-  <!-- Build and ship the default plugin without linking it into the host. -->
-  <Target Name="BundleRegistration" AfterTargets="ResolveProjectReferences">
+  <!-- Build and ship directory plugins without linking them into the host. -->
+  <Target Name="BundlePlugins" AfterTargets="ResolveProjectReferences">
     <ItemGroup>
+      <ContentWithTargetPath Include="@(FilePlugin)"
+                             TargetPath="plugins/file/Munus.File.dll"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <ContentWithTargetPath Include="../../plugins/file/plugin.json"
+                             TargetPath="plugins/file/plugin.json"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <ContentWithTargetPath Include="@(AttachmentsPlugin)"
+                             TargetPath="plugins/attachments/Munus.Attachments.dll"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <ContentWithTargetPath Include="../../plugins/attachments/plugin.json"
+                             TargetPath="plugins/attachments/plugin.json"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
       <ContentWithTargetPath Include="@(RegistrationPlugin)"
                              TargetPath="plugins/registration/Munus.Registration.dll"
                              CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />

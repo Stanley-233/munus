@@ -45,6 +45,14 @@
 
 快照包含本账号可见范围内的投递数 `delivered`、撤回数 `revoked`、未读数 `unread`、收到的非对称消息累计数 `directDelivered`、最新未读非对称消息 ID `latestDirectId` 和时间轴版本 `timelineVersion`。非对称消息按收件人的现实 UTC `readableAt` 生效，到期前撤回就取消该席位的投递。读者需使用消息详情接口取得正文。已有可见消息在首次标记已读前计入未读；首次连接只恢复未读标记。
 
+## 附件插件
+
+指令模板的 `definition.allowAttachments` 默认为 `false`。只有明确设置为 `true` 的模板版本允许附带文件。无模板、未开放的模板提交文件返回 400 和 `instruction_attachments_not_allowed`。重提使用原始模板版本，和新发布版本无关。消息无需模板。
+
+启用 `file` 和 `attachments` 后，带文件的提交在原路径前加 `/attachments`，支持 `POST /attachments/messages`、`POST /attachments/instructions` 和 `POST /attachments/instructions/{id}/revisions`。表单使用 multipart，`data` 为原请求的 JSON 字符串，`files` 为可重复的文件字段。无文件时继续使用原 JSON 接口。
+
+`GET /attachments/{kind}/{id}` 列出附件，`kind` 为 `messages` 或 `instructions`。返回的 `revisionNumber` 对消息为空，指令按版本区分。下载时再追加 `/{fileId}`，每次重新检查正文可见性。
+
 ## 权限与审计
 
 会议所有者可以管理指令模板和消息标签，用户组可分别获得 `conference.instructions.templates.manage` 或 `conference.messages.templates.manage`。标签用于展示和筛选。发布消息需要 `conference.messages.publish`。主席团推荐组合 `conference.chair` 包含推进会期、管理指令提交、批改指令和发布消息。操作日志另需 `conference.audit.read`。[权限注册](ConferenceEndpoints.cs)

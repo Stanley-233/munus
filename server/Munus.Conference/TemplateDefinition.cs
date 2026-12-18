@@ -10,7 +10,8 @@ public sealed record TemplateField(string Key, string Label, string Kind, bool R
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Description = null);
 
 public sealed record TemplateDefinition(string Name, string TitleMode,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitlePattern, TemplateField[] Fields)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? TitlePattern, TemplateField[] Fields,
+    bool AllowAttachments = false)
 {
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly Regex Token = new(@"\{([^{}]+)\}");

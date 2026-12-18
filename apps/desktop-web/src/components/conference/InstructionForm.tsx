@@ -3,10 +3,11 @@ import { useId, useState, type FormEvent } from 'react'
 import type { FieldValues, InstructionInput, Revision, Round, TemplateDefinition } from '../../api/conference.ts'
 import { useConferenceQuery, useSubmissionSwitch, titlePreview, type ConferenceApi, type TitleSeat } from './data.ts'
 import { ReadState } from './QueryState.tsx'
+import { AttachmentPicker } from './Attachments.tsx'
 
 interface Props {
   api: ConferenceApi; rounds?: Round[]; prior?: Revision; priorRound?: string; busy: boolean; error?: string
-  submit: (body: InstructionInput, roundId: string | null) => void
+  submit: (body: InstructionInput, roundId: string | null, files: File[]) => void
 }
 
 export function InstructionForm(props: Props) {
@@ -41,6 +42,7 @@ function EntryFields({ api, prior, priorRound, rounds, definition, templateId, v
   const [roundId, setRoundId] = useState('')
   const [titleEdit, setTypedTitle] = useState<string | null>()
   const [content, setContent] = useState(prior?.content ?? '')
+  const [files, setFiles] = useState<File[]>([])
   const generated = definition ? titlePreview(definition, values, seat, priorRound ?? rounds?.find(r => r.id === roundId)?.name ?? '整场会议') : ''
   const suggested = definition?.titleMode === 'suggested'
   const previousGenerated = suggested && prior ? titlePreview(definition, prior.fieldValues ?? {}, seat, priorRound ?? '整场会议') : null
@@ -51,7 +53,7 @@ function EntryFields({ api, prior, priorRound, rounds, definition, templateId, v
     if (busy || !canSubmit) return
     const body = templateId && version ? { templateId, templateVersion: version, fieldValues: values, title: fixed ? undefined : typedTitle ?? undefined }
       : { title: typedTitle ?? '', content, type: prior?.type }
-    submit(body, roundId || null)
+    submit(body, roundId || null, files)
   }
   return <form className="meeting-form" onSubmit={onSubmit}>
     {definition && <strong>{definition.name}</strong>}
@@ -80,6 +82,7 @@ function EntryFields({ api, prior, priorRound, rounds, definition, templateId, v
         : field.kind === 'textarea' ? <textarea {...attrs} rows={4} onChange={e => set(e.target.value)} />
         : <input {...attrs} onChange={e => set(e.target.value)} />}{note}</div>
     }) : <label>指令正文<textarea required maxLength={100000} rows={6} value={content} onChange={e => setContent(e.target.value)} /></label>}
+    {definition?.allowAttachments === true && <AttachmentPicker files={files} onChange={setFiles} busy={busy} revising={!!prior} />}
     {error && <p role="alert">{error}</p>}
     {live.error && <ReadState error={live.error} retry={live.refresh} />}
     {roundBlocked && <p className="meeting-muted">{state?.step?.intake === 'templates' ? '当前回合未开放此指令模板。' : '当前回合未开放指令提交。'}</p>}

@@ -158,7 +158,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
       assert.equal(counts.total, 0)
     }
     select(chair)
-    const definition = { name: '照会', titleMode: 'fixed', titlePattern: '【{席位}】{subject}',
+    const definition = { name: '照会', titleMode: 'fixed', titlePattern: '【{席位}】{subject}', allowAttachments: true,
       fields: [{ key: 'subject', label: '事由', description: '简述来函目的。', kind: 'text', required: true },
         { key: 'field1', label: 'field1', kind: 'text' }] }
     await prompt(['publish_instruction_template', { definition }], ['manage_message_tag', { action: 'create', name: '简报' }])
@@ -172,6 +172,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     await prompt(['get_instruction_template', { id: template.id }], ['list_messages', { tagId: tag.id }], ['get_message', { id: message.id }])
     assert.ok(!designCatalog.includes('publish_instruction_template') && !designCatalog.includes('manage_message_tag'))
     assert.equal(outcomes.get('get_instruction_template').value.definition.name, '照会')
+    assert.equal(outcomes.get('get_instruction_template').value.definition.allowAttachments, true)
     assert.equal(outcomes.get('get_instruction_template').value.definition.fields[0].description, '简述来函目的。')
     assert.equal(outcomes.get('list_messages').value.items[0].id, message.id)
     assert.equal(outcomes.get('get_message').value.tags[0].id, tag.id)
@@ -200,6 +201,7 @@ export async function checkDshTools({ dir, url, conference, other, chair, delega
     assert.ok(outcomes.get('archive_instruction_template').value.archived)
     assert.deepEqual(registrationCatalog, [])
     const local = '/workspaces/' + conference.id + '/registration'
+    await request(chair.accessToken, 'PUT', '/admin/plugins/file', { enabled: true }, 204)
     await request(chair.accessToken, 'PUT', '/admin/plugins/registration', { enabled: true }, 204)
     await request(chair.accessToken, 'PUT', local + '/enabled', { enabled: true }, 204)
     await prompt(['get_registration_form', {}])

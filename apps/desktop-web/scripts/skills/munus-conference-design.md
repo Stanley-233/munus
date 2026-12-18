@@ -11,6 +11,7 @@ description: 为模联会议设计和发布报名表、回合计划、指令表�
 {
   "name": "外交照会",
   "titleMode": "fixed",
+  "allowAttachments": false,
   "titlePattern": "【{席位简称}】致{recipient}：{subject}",
   "fields": [
     {"key":"recipient","label":"接收方","description":"填写接收照会的代表团或机构全称。","kind":"text","required":true},
@@ -19,6 +20,8 @@ description: 为模联会议设计和发布报名表、回合计划、指令表�
   ]
 }
 ```
+
+新模板默认关闭附件。办会者明确需要代表上传文件时，将对应模板的 allowAttachments 设为 true。更新已有模板时保留原设置，除非办会者要求修改。实际上传还需要服务器启用【附件】插件。
 
 字段按数组顺序展示，标识在改名时保持稳定。用 description 写给代表的填写说明。标题可混排固定文字、系统变量和字段占位符，同一字段只需定义一次。比如把 {field1} 放在两个位置，代表填一次，标题两处都会更新。select 和 multiselect 需要 options 字符串数组。manual 为手填标题，省略 titlePattern；suggested 可覆盖自动标题；fixed 由服务端生成。
 

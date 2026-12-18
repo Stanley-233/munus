@@ -172,6 +172,18 @@ button.meeting-overview-round:hover { text-decoration: underline; text-underline
 .meeting-form :is(input, select, textarea) { min-width: 0; }
 .meeting-form textarea { resize: vertical; }
 .meeting-form > button { justify-self: end; }
+.meeting-attachments { display: grid; min-width: 0; gap: 7px; }
+section.meeting-attachments { margin-block: 14px; }
+.attachment-actions, .attachment-row { display: flex; align-items: center; gap: 8px; }
+.attachment-actions { flex-wrap: wrap; }
+.meeting-attachments .attachment-row {
+  width: 100%; min-width: 0; padding: 7px 10px; border-radius: 7px; text-align: start;
+  border: 1px solid var(--munus-border); background: var(--munus-bg-subtle);
+}
+.meeting-attachments button.attachment-row:hover { background: var(--munus-bg-hover); }
+.attachment-row span { flex: 1; overflow-wrap: anywhere; }
+.attachment-row small { color: var(--munus-text-secondary); }
+.attachment-row svg { flex: none; }
 .meeting-error, .meeting-form [role=alert] { color: var(--munus-danger); }
 .meeting-prose { white-space: pre-wrap; overflow-wrap: anywhere; }
 .meeting-section-line { margin-top: 20px; border-top: 1px solid var(--munus-border); padding-top: 15px; }

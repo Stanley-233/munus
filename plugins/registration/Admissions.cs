@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Munus.Authorization;
 using Munus.Persistence;
+using Munus.Plugin.Hosting;
 using Munus.Workspaces;
 
 namespace Munus.Registration;
@@ -67,14 +68,15 @@ public static partial class RegistrationModule
     }
 
     private static async Task<IResult> RemoveAsync(Guid workspaceId, Selection input, PlatformDb db,
-        ConferenceAudit audit, TimeProvider clock, SignupStorage storage, CancellationToken ct)
+        ConferenceAudit audit, TimeProvider clock, IPluginFiles<SignupStorage> storage, CancellationToken ct)
     {
         var entries = await Selected(db, workspaceId, input.Ids, ct);
         if (entries == null) return Invalid("请选择本会的报名记录。");
         if (entries.Any(e => Invited(e, clock.GetUtcNow().ToUnixTimeSeconds())))
             return Conflict("请先撤销未核销的邀请。");
-        storage.Track(await db.Set<SignupFile>().Where(f => f.WorkspaceId == workspaceId && f.EntryId != null &&
-            input.Ids.Contains(f.EntryId.Value)).ToArrayAsync(ct));
+        var fileIds = await db.Set<SignupFile>().Where(f => f.WorkspaceId == workspaceId && f.EntryId != null &&
+            input.Ids.Contains(f.EntryId.Value)).Select(f => f.Id).ToArrayAsync(ct);
+        foreach (var id in fileIds) storage.TrackRemoval(workspaceId, id);
         db.RemoveRange(entries);
         audit.Record(workspaceId, "registration.removed", "registration", workspaceId, details: new { input.Ids });
         await db.SaveChangesAsync(ct);

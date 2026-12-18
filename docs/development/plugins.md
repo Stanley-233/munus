@@ -1,14 +1,17 @@
 # 插件开发
 
-服务端启动时读取 `plugins/` 下每个子目录的 `plugin.json`，检查版本和依赖，再加载入口 DLL。官方包中的【会议报名】也走这条路径。开发新插件无需修改服务端入口或重新编译宿主。
+服务端启动时读取 `plugins/` 下每个子目录的 `plugin.json`，检查版本和依赖，再加载入口 DLL。官方包中的【文件】、【附件】与【会议报名】也走这条路径。开发新插件无需修改服务端入口或重新编译宿主。
 
 ## 安装已编译的插件 {#deploy}
 
-先确认服务端支持目录插件。以会议报名为例，解压后的目录应当是这样：
+先确认服务端支持目录插件。安装会议报名时，需要同时安装它的前置插件【文件】。
 
 ```text
 Munus.Server.dll
 plugins/
+├── file/
+│   ├── plugin.json
+│   └── Munus.File.dll
 └── registration/
     ├── plugin.json
     └── Munus.Registration.dll
@@ -85,13 +88,25 @@ public sealed class ExamplePlugin : IServerPlugin
 - `MapEndpoints` 接收三个已绑定实例开关的路由组。`pages` 从根路径开始，`api` 位于 `/api/v1/{id}`，两者默认要求登录，公开页和收表接口需显式调用 `AllowAnonymous()`。`workspace` 位于 `/api/v1/workspaces/{workspaceId}/{id}`，继承成员资格检查。敏感操作还需分别检查操作权限。
 - 需要处理停用的插件可注册 `IPluginShutdown`。会议报名在开关更新的同一事务内撤下已发布的表单，保留材料。重新启用后需再次发布。
 
+## 在插件中使用文件服务
+
+在清单中声明 `"dependencies": ["file"]`，项目引用 `Munus.Plugin.Hosting`。共享[文件契约](https://github.com/Stanley-233/munus/blob/main/server/Munus.Plugin.Hosting/IPluginFiles.cs)由宿主加载，具体实现由【文件】注册。业务插件无需打包 `Munus.File.dll`。
+
+1. 实现 `IFileArea`，用自己的插件 ID 作为 `PluginId`。让 `Index` 返回本插件所有文件的 EF Core 查询，包含文件 ID、工作区 ID 和大小。即使文件当前对用户不可见，也应计入索引。
+2. 在 `ConfigureServices` 中用 `services.AddScoped<MyFileArea>()` 注册，端点注入 `IPluginFiles<MyFileArea>`。用 `ReadFormAsync` 读取 multipart 表单中的 JSON 字段 `data` 和文件，用 `ReadDocumentAsync` 校验文件。
+3. 在写事务中调用 `HasRoomAsync` 校验本批总大小，再用 `WriteAsync` 写入文件，将返回的 ID、文件名、大小和业务关联一同保存。删除记录前调用 `TrackRemoval`。请求结束时，文件服务查询已提交的索引，清理回滚或删除后没有关联的文件。
+4. 下载前在业务插件内验证工作区、业务记录和文件归属，再调用 `Download`。文件服务不提供可绕过业务权限的通用下载地址。
+
+可参考[附件插件](https://github.com/Stanley-233/munus/blob/main/plugins/attachments/AttachmentsPlugin.cs)。它复用消息和指令端点，按消息投递状态或指令批改权限检查访问。每个插件在每场会议中单独计算 256 MB 配额。
+
 ## 构建和验证
 
-在[开发环境](./)的仓库根目录运行以下命令。服务端构建会把报名 DLL 和清单复制到输出目录的 `plugins/registration/`。`dotnet publish` 也会携带这两份文件。
+在[开发环境](./)的仓库根目录运行以下命令。服务端构建和发布时分别将 DLL 和清单复制到 `plugins/file/`、`plugins/attachments/`、`plugins/registration/`。
 
 ```bash
 dotnet build server/Munus.Server
 node --test tests/plugins.test.mjs
+node --test tests/attachments.test.mjs
 node --test tests/registration.test.mjs
 ```
 

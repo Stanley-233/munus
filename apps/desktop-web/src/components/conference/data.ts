@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState, type FormEvent } from 'react'
+import { createContext, useContext, useEffect, useEffectEvent, useState, type FormEvent } from 'react'
 import { formatApiError, type MunusClient } from '../../api/munusClient.ts'
 import type { FieldValues, TemplateDefinition, TemplateField } from '../../api/conference.ts'
 import type { SeatDetails } from '../../api/types.ts'
@@ -25,6 +25,14 @@ export function titlePreview(definition: TemplateDefinition, values: FieldValues
 }
 
 export type ConferenceApi = ReturnType<MunusClient['conference']>
+export const AttachmentsEnabled = createContext(false)
+
+export function useAttachments(api: ConferenceApi, kind: 'messages' | 'instructions', id: string, revision?: number) {
+  const enabled = useContext(AttachmentsEnabled)
+  return useConferenceQuery([enabled, kind, id, revision].join('/'), signal =>
+    enabled && (kind === 'messages' || revision) ? api.attachments(kind, id, signal) : Promise.resolve([]))
+}
+
 export const dateTime = (value: number) => new Date(value).toLocaleString('zh-CN', {
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
 })

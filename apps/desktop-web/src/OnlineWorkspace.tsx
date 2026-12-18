@@ -10,6 +10,7 @@ import type {
 import { AuthScreen } from './components/AuthScreen.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
 import { ConferenceInbox } from './components/conference/ConferenceInbox.tsx'
+import { AttachmentsEnabled } from './components/conference/data.ts'
 import { accountEvent, conferenceEvent, getMeetingLayout, logoutEvent, publishConference, showMeetingContent } from './dsh/conferenceBridge.ts'
 import { bindInstructionTools } from './dsh/instructionTools.ts'
 
@@ -263,29 +264,31 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
     )
   }
   const inboxWorkspace = activeAccess ? activeWorkspaceId : null
-  return <ConferenceInbox key={user.id + '/' + inboxWorkspace} client={client} userId={user.id} workspaceId={inboxWorkspace}
-    onForbidden={() => { setAccessRecord(null); void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))) }}>
-    {surface === 'conference' && <WorkbenchShell
-      onClose={() => {
-        if (getMeetingLayout().content) showMeetingContent(false)
-        back('会议工作台')
-      }}
-      client={client}
-      user={user}
-      workspaces={workspaces}
-      activeWorkspaceId={activeWorkspaceId}
-      activeAccess={activeAccess}
-      accessLoading={accessLoading}
-      workspaceBanner={workspaceBanner}
-      pendingInviteToken={pendingInviteToken}
-      onDismissBanner={() => setWorkspaceBanner(null)}
-      onClearPendingInvite={() => setPendingInviteToken('')}
-      onSelectWorkspace={handleSelectWorkspace}
-      onRefreshWorkspaces={handleRefreshWorkspaces}
-      onWorkspaceJoined={handleWorkspaceJoined}
-      onRefreshAccess={handleRefreshWorkspaces}
-    />}
-  </ConferenceInbox>
+  return <AttachmentsEnabled value={!!activeAccess?.enabledPlugins?.includes('attachments')}>
+    <ConferenceInbox key={user.id + '/' + inboxWorkspace} client={client} userId={user.id} workspaceId={inboxWorkspace}
+      onForbidden={() => { setAccessRecord(null); void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))) }}>
+      {surface === 'conference' && <WorkbenchShell
+        onClose={() => {
+          if (getMeetingLayout().content) showMeetingContent(false)
+          back('会议工作台')
+        }}
+        client={client}
+        user={user}
+        workspaces={workspaces}
+        activeWorkspaceId={activeWorkspaceId}
+        activeAccess={activeAccess}
+        accessLoading={accessLoading}
+        workspaceBanner={workspaceBanner}
+        pendingInviteToken={pendingInviteToken}
+        onDismissBanner={() => setWorkspaceBanner(null)}
+        onClearPendingInvite={() => setPendingInviteToken('')}
+        onSelectWorkspace={handleSelectWorkspace}
+        onRefreshWorkspaces={handleRefreshWorkspaces}
+        onWorkspaceJoined={handleWorkspaceJoined}
+        onRefreshAccess={handleRefreshWorkspaces}
+      />}
+    </ConferenceInbox>
+  </AttachmentsEnabled>
 }
 
 export default OnlineWorkspace

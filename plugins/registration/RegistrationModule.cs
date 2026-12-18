@@ -19,7 +19,8 @@ public sealed class RegistrationPlugin : IServerPlugin
     public void ConfigureServices(IServiceCollection services) => services.AddRegistration();
 
     public Task InitializeAsync(IServiceProvider scopedServices) =>
-        scopedServices.GetRequiredService<SignupStorage>().MigrateFilesAsync();
+        scopedServices.GetRequiredService<SignupStorage>().MigrateFilesAsync(
+            scopedServices.GetRequiredService<IPluginFiles<SignupStorage>>());
 
     public void MapEndpoints(RouteGroupBuilder pages, RouteGroupBuilder api, RouteGroupBuilder workspace) =>
         RegistrationModule.MapRegistration(pages, api, workspace);

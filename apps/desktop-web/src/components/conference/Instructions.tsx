@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { ChevronLeft, ChevronRight, Pause, Play, Plus, Search } from 'lucide-react'
 import { instructionStatus, type InstructionDetail, type InstructionRow, type InstructionStatus, type Round } from '../../api/conference.ts'
-import { dateTime, formValues, useConferenceQuery, useSubmissionSwitch, useWrite, type ConferenceApi } from './data.ts'
+import { dateTime, formValues, useAttachments, useConferenceQuery, useSubmissionSwitch, useWrite, type ConferenceApi } from './data.ts'
+import { AttachmentList } from './Attachments.tsx'
 import { Empty, ReadState, Refresh } from './QueryState.tsx'
 import { InstructionForm } from './InstructionForm.tsx'
 import { simulationStamp } from '../../api/timeline.ts'
@@ -83,8 +84,8 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
     {selected && <InstructionReader api={api} id={selected} userId={userId} review={review}
       onClose={() => setSelected(null)} onUpdated={updated} />}
     {create && <MeetingDialog title="提交指令" busy={write.busy} onClose={() => setCreate(false)}>
-      <InstructionForm api={api} rounds={rounds} busy={write.busy} error={write.error} submit={(body, roundId) => {
-        void write.run(async () => { await api.submit({ ...body, roundId }); setCreate(false); updated() })
+      <InstructionForm api={api} rounds={rounds} busy={write.busy} error={write.error} submit={(body, roundId, files) => {
+        void write.run(async () => { await api.submit({ ...body, roundId }, files); setCreate(false); updated() })
       }} /></MeetingDialog>}
   </>
 }
@@ -98,6 +99,9 @@ export function InstructionReader({ api, id, userId, review, onClose, onUpdated 
   const item = detail.data
   const priorRound = item?.roundName ?? undefined
   const latest = item?.revisions.at(-1)
+  const files = useAttachments(api, 'instructions', id, latest?.number)
+  const attachments = (revision: number) => <AttachmentList api={api} kind="instructions" id={id}
+    files={files.data?.filter(f => f.revisionNumber === revision)} />
   const save = (operation: () => Promise<unknown>) => write.run(async () => {
     await operation(); setEdit(false); detail.refresh(); onUpdated()
   })
@@ -106,13 +110,15 @@ export function InstructionReader({ api, id, userId, review, onClose, onUpdated 
       <div className="meeting-detail-meta"><Status value={item.status} /><span>第 {latest.number} 版 · {dateTime(latest.submittedAt)}</span>
         {latest.simulationAtMs != null && <span>{simulationStamp(latest.simulationAtMs)}</span>}</div>
       {edit ? <InstructionForm api={api} prior={latest} priorRound={priorRound} busy={write.busy}
-        submit={body => void save(() => api.revise(id, { ...body, expectedVersion: item.version }))} /> :
-        <p className="meeting-prose">{latest.content}</p>}
+        submit={(body, _, selected) => void save(() => api.revise(id, { ...body, expectedVersion: item.version }, selected))} /> :
+        <><p className="meeting-prose">{latest.content}</p>{attachments(latest.number)}</>}
+      {files.error && <ReadState error={files.error} retry={files.refresh} />}
       {!edit && item.status === 'returned' && item.submitterId === userId &&
         <button className="meeting-secondary" onClick={() => setEdit(true)}>修改并重提</button>}
       {item.revisions.length > 1 && <details><summary>历史版本（{item.revisions.length - 1}）</summary>
         {item.revisions.slice(0, -1).map(r => <article key={r.number}><strong>第 {r.number} 版 · {r.title}</strong>
-          {r.simulationAtMs != null && <small className="meeting-muted">{simulationStamp(r.simulationAtMs)}</small>}<p className="meeting-prose">{r.content}</p></article>)}</details>}
+          {r.simulationAtMs != null && <small className="meeting-muted">{simulationStamp(r.simulationAtMs)}</small>}<p className="meeting-prose">{r.content}</p>
+          {attachments(r.number)}</article>)}</details>}
       {item.reviews.length > 0 && <ReviewHistory item={item} />}
       {review && <form className="meeting-form meeting-section-line" onSubmit={e => {
         const field = formValues(e)

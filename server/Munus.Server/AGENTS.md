@@ -30,7 +30,7 @@ dotnet run --project server/Munus.Server
 
 ## 目录插件
 
-启动时扫描程序目录下的 `plugins/*/plugin.json`，按依赖顺序加载。目录变更后重启。清单、入口、发布和验证步骤见[插件开发](../../docs/development/plugins.md)。服务端构建随附报名插件，但不静态链接报名程序集。
+启动时扫描程序目录下的 `plugins/*/plugin.json`，按依赖顺序加载。目录变更后重启。清单、入口、发布和验证步骤见[插件开发](../../docs/development/plugins.md)。构建随附【文件】、【附件】和【会议报名】。后台先启用【文件】，再按需启用其余两项。消息和指令附件保存在数据目录的 `attachments/`，上传需允许至少 11 MB 请求体。禁止公开映射数据目录。
 
 ## 会议报名
 

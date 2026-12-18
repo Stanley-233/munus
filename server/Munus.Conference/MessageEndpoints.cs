@@ -8,7 +8,7 @@ using Munus.Time;
 
 namespace Munus.Conference;
 
-internal static class MessageEndpoints
+public static class MessageEndpoints
 {
     public static void MapMessageEndpoints(this RouteGroupBuilder workspace)
     {
@@ -32,7 +32,7 @@ internal static class MessageEndpoints
                 r.ConferenceId == workspaceId && r.MessageId == x.Id && r.UserId == userId && r.ReadableAt <= now &&
                 (x.RevokedAt == null || r.ReadableAt <= x.RevokedAt))));
 
-    private static IQueryable<ConferenceMessage> VisibleMessages(Guid workspaceId, Guid userId, long now, PlatformDb db) =>
+    public static IQueryable<ConferenceMessage> VisibleMessages(Guid workspaceId, Guid userId, long now, PlatformDb db) =>
         DeliveredMessages(workspaceId, userId, now, db).Where(m => m.RevokedAt == null);
 
     private static async Task<IResult> MarkReadAsync(Guid workspaceId, Guid id, HttpContext http, PlatformDb db, TimeProvider clock, CancellationToken ct)
@@ -116,7 +116,7 @@ internal static class MessageEndpoints
             message.SenderId, message.SenderName, message.CreatedAt, message.SimulationAtMs, message.IsBroadcast, recipients });
     }
 
-    private static async Task<IResult> PublishAsync(Guid workspaceId, PublishMessageRequest request, HttpContext http,
+    public static async Task<IResult> PublishAsync(Guid workspaceId, PublishMessageRequest request, HttpContext http,
         PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         var tagIds = request.TagIds ?? [];

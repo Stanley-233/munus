@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { ChevronRight, Mail, MailOpen, Search, Send } from 'lucide-react'
 import type { ConferenceUserOption, MessageRow, Round } from '../../api/conference.ts'
 import { simulationStamp } from '../../api/timeline.ts'
-import { dateTime, formValues, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
+import { dateTime, formValues, useAttachments, useConferenceQuery, useWrite, type ConferenceApi } from './data.ts'
+import { AttachmentList, AttachmentPicker } from './Attachments.tsx'
 import { Empty, ReadState, Refresh, RoundField } from './QueryState.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
 import { useInbox } from './inboxState.ts'
@@ -79,18 +80,20 @@ function Compose({ api, rounds, onClose, onSaved }: { api: ConferenceApi; rounds
   const [selected, setSelected] = useState<string[]>([])
   const tags = useConferenceQuery('message-tags', api.tags)
   const [tagIds, setTagIds] = useState<string[]>([])
+  const [files, setFiles] = useState<File[]>([])
   const members = useConferenceQuery('recipients', api.recipients)
   const write = useWrite()
   return <MeetingDialog title="发布消息" onClose={onClose} busy={write.busy}><form className="meeting-form" onSubmit={event => {
     const value = formValues(event)
     void write.run(async () => {
       await api.publish({ title: value('title'), content: value('content'), audience, tagIds, roundId: value('roundId') || null,
-        recipients: audience === 'conference' ? [] : selected.map(userId => ({ userId })) })
+        recipients: audience === 'conference' ? [] : selected.map(userId => ({ userId })) }, files)
       onSaved()
     })
   }}>
     <label>标题<input name="title" maxLength={250} required /></label>
     <label>正文<textarea name="content" rows={5} maxLength={100000} required /></label>
+    <AttachmentPicker files={files} onChange={setFiles} busy={write.busy} />
     {tags.data?.length ? <fieldset><legend>消息标签</legend>{tags.data.map(t => <label key={t.id} className="meeting-check">
       <input type="checkbox" checked={tagIds.includes(t.id)} onChange={e => setTagIds(e.target.checked ? [...tagIds, t.id] : tagIds.filter(id => id !== t.id))} />{t.name}</label>)}</fieldset>
       : tags.error && <ReadState error={tags.error} retry={tags.refresh} />}
@@ -108,6 +111,7 @@ export function MessageReader({ api, id, userId, canPublish, onClose, onRevoked 
 }) {
   const { messagesChange } = useInbox()
   const detail = useConferenceQuery(id, signal => api.message(id, signal), undefined, messagesChange)
+  const files = useAttachments(api, 'messages', id)
   const write = useWrite()
   const [confirm, setConfirm] = useState(false)
   const item = detail.data
@@ -124,6 +128,8 @@ export function MessageReader({ api, id, userId, canPublish, onClose, onRevoked 
   return <MeetingDialog title={item?.title ?? '消息详情'} onClose={onClose} busy={write.busy}>
     {item ? <><p className="meeting-muted">{messageMetadata(item)}</p>
       <MessageTags tags={item.tags} /><p className="meeting-prose">{item.content}</p>
+      {files.error && <ReadState error={files.error} retry={files.refresh} />}
+      <AttachmentList api={api} kind="messages" id={id} files={files.data} />
       {item.unread && readError && <p role="alert">{readError} <button onClick={() => setAttempt(n => n + 1)}>重试</button></p>}
       {canPublish && item.senderId === userId && <button className="meeting-secondary" disabled={write.busy} onClick={() => {
         if (!confirm) setConfirm(true)

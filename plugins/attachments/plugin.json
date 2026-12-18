@@ -1,0 +1,9 @@
+{
+  "id": "attachments",
+  "name": "附件",
+  "version": "0.2.0",
+  "minServerVersion": "0.2.0",
+  "entryAssembly": "Munus.Attachments.dll",
+  "description": "允许随消息发送文件。指令附件默认关闭，学团可按模板开放。下载权限与正文一致。",
+  "dependencies": ["file"]
+}

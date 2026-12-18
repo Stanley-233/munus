@@ -1,8 +1,8 @@
 import { saveJsonDraft } from './saveJsonDraft.ts'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, FolderOpen, Plus, Save, Trash2 } from 'lucide-react'
 import type { FieldKind, PublishedTemplate, TemplateDefinition, TemplateField } from '../../api/conference.ts'
-import { canonicalTitlePattern, titlePreview, useWrite, type ConferenceApi } from './data.ts'
+import { AttachmentsEnabled, canonicalTitlePattern, titlePreview, useWrite, type ConferenceApi } from './data.ts'
 import { MeetingDialog } from './MeetingDialog.tsx'
 
 const kinds: Record<FieldKind, string> = { text: '短文本', textarea: '长文本', select: '单选', multiselect: '多选' }
@@ -33,6 +33,7 @@ function nextFieldKey(fields: TemplateField[]) {
 function readDraft(text: string): TemplateDefinition {
   const d = JSON.parse(text)
   if (!d || typeof d.name !== 'string' || !['manual', 'fixed', 'suggested'].includes(d.titleMode) ||
+    (d.allowAttachments !== undefined && typeof d.allowAttachments !== 'boolean') ||
     (d.titlePattern != null && typeof d.titlePattern !== 'string') || !Array.isArray(d.fields) || d.fields.length > 40 ||
     !d.fields.every((f: TemplateField) => f && typeof f.key === 'string' && typeof f.label === 'string' && Object.hasOwn(kinds, f.kind)
       && (f.description == null || typeof f.description === 'string')
@@ -50,6 +51,7 @@ export function TemplateEditor({ api, prior, onClose, onPublished }: {
   api: ConferenceApi; prior?: PublishedTemplate; onClose: () => void; onPublished: () => void
 }) {
   const [draft, setDraft] = useState<TemplateDefinition>(prior?.definition ?? initial)
+  const attachmentsEnabled = useContext(AttachmentsEnabled)
   const patternInput = useRef<HTMLInputElement>(null)
   const positioned = useRef(false)
   const originalKey = useRef('')
@@ -117,6 +119,10 @@ export function TemplateEditor({ api, prior, onClose, onPublished }: {
         <div className="template-preview"><small>标题预览</small><p>{titlePreview(draft, sample, exampleSeat, '第一会期')}</p>
           {draft.titlePattern?.includes('{会期}') && <small>无关联会期 · {titlePreview(draft, sample, exampleSeat, '整场会议')}</small>}</div>
       </div>}
+      {attachmentsEnabled && <label className="meeting-check">
+        <input type="checkbox" checked={draft.allowAttachments === true}
+          onChange={e => setDraft({ ...draft, allowAttachments: e.target.checked })} />允许代表添加附件
+      </label>}
       <h3>表单字段</h3>
       {draft.fields.map((f, i) => <section className="template-field" key={i} aria-label={'字段 ' + (i+1)}>
         <div className="template-field-bar"><strong>{f.label || '新字段'}</strong><div>

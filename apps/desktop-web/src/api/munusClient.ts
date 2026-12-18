@@ -1,4 +1,5 @@
 import type { RoundPlan, RoundStep, RoundState, RoundAction, RoundLoop } from './rounds.ts'
+import type { ConferenceAttachment } from './conference.ts'
 import type {
   AccountResponse,
   CreatedInvitationResponse,
@@ -394,6 +395,13 @@ export class MunusClient {
     const base = `/api/v1/workspaces/${encodeURIComponent(workspaceId)}`
     const get = <T>(path: string, signal: AbortSignal) => this.requestJson<T>(base + path, { method: 'GET', authenticated: true, signal })
     const post = (path: string, body: unknown) => this.requestJson(base + path, { method: 'POST', authenticated: true, body })
+    const submitWithFiles = (path: string, data: unknown, files?: File[]) => {
+      if (!files?.length) return post(path, data)
+      const form = new FormData()
+      form.set('data', JSON.stringify(data))
+      for (const file of files) form.append('files', file)
+      return post('/attachments' + path, form)
+    }
     const write = (path: string, method: string, body?: unknown) => this.requestJson(base + path, { method, authenticated: true, body })
     return {
       context: (signal: AbortSignal) => this.instructionContext(workspaceId, signal),
@@ -421,15 +429,19 @@ export class MunusClient {
       instructions: (params: URLSearchParams, signal: AbortSignal) => get<InstructionPage>('/instructions/search?' + params, signal),
       instructionSubmitters: (signal: AbortSignal) => get<ConferenceUserOption[]>('/instructions/submitters', signal),
       detail: (id: string, signal: AbortSignal) => get<InstructionDetail>(`/instructions/${id}`, signal),
-      submit: (body: InstructionInput & { roundId: string | null }) => post('/instructions', body),
-      revise: (id: string, body: InstructionInput & { expectedVersion: number }) => post(`/instructions/${id}/revisions`, body),
+      submit: (body: InstructionInput & { roundId: string | null }, files?: File[]) => submitWithFiles('/instructions', body, files),
+      revise: (id: string, body: InstructionInput & { expectedVersion: number }, files?: File[]) => submitWithFiles(`/instructions/${id}/revisions`, body, files),
+      attachments: (kind: 'messages' | 'instructions', id: string, signal: AbortSignal) =>
+        get<ConferenceAttachment[]>(`/attachments/${kind}/${id}`, signal),
+      downloadAttachment: async (kind: 'messages' | 'instructions', id: string, fileId: string) =>
+        (await this.send(`${base}/attachments/${kind}/${id}/${fileId}`, { method: 'GET', authenticated: true, accept: '*/*' })).blob(),
       review: (id: string, body: { expectedVersion: number; decision: string | null; feedback: string; internalNote: string }) => post(`/instructions/${id}/reviews`, body),
       messages: (signal: AbortSignal, filters?: URLSearchParams) => get<MessageRow[]>('/messages' + (filters?.size ? '?' + filters : ''), signal),
       messageSenders: (signal: AbortSignal) => get<ConferenceUserOption[]>('/messages/senders', signal),
       message: (id: string, signal: AbortSignal) => get<MessageDetail>(`/messages/${id}`, signal),
       markRead: (id: string) => this.requestEmpty(base + '/messages/' + id + '/read', { method: 'PUT', authenticated: true }),
       recipients: (signal: AbortSignal) => get<ConferenceUserOption[]>('/messages/recipients', signal),
-      publish: (body: { title: string; content: string; roundId: string | null; audience: string; tagIds?: string[]; recipients: { userId: string }[] }) => post('/messages', body),
+      publish: (body: { title: string; content: string; roundId: string | null; audience: string; tagIds?: string[]; recipients: { userId: string }[] }, files?: File[]) => submitWithFiles('/messages', body, files),
       revoke: (id: string) => this.requestEmpty(base + '/messages/' + id, { method: 'DELETE', authenticated: true }),
       audit: (params: URLSearchParams, signal: AbortSignal) => get<AuditRow[]>('/audit?' + params, signal),
       auditFilters: (signal: AbortSignal) => get<AuditFilters>('/audit/filters', signal),

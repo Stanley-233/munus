@@ -15,6 +15,7 @@ test('registration plugin lifecycle, applications and admissions', { timeout: 60
   const toggle = enabled => request(admin, 'PUT', '/admin/plugins/registration', { enabled }, 204)
   const state = () => request(admin, 'GET', local)
   await request(admin, 'GET', local, undefined, 403)
+  await request(admin, 'PUT', '/admin/plugins/file', { enabled: true }, 204)
   await toggle(true)
   assert.deepEqual(await state(), { enabled: false })
   const member = await request(null, 'POST', '/auth/register', { username: 'reader', password }, 201)

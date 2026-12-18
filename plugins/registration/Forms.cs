@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
 using Munus.Conference;
 using Munus.Persistence;
+using Munus.Plugin.Hosting;
 
 namespace Munus.Registration;
 
@@ -48,9 +49,9 @@ public static partial class RegistrationModule
     }
 
     private static async Task<IResult> SaveAsync(Guid workspaceId, HttpRequest request, PlatformDb db,
-        ConferenceAudit audit, TimeProvider clock, SignupStorage storage, CancellationToken ct)
+        ConferenceAudit audit, TimeProvider clock, IPluginFiles<SignupStorage> storage, CancellationToken ct)
     {
-        var (input, files) = await ReadUpload<SaveForm>(request, ct);
+        var (input, files) = await storage.ReadFormAsync<SaveForm>(request, ct);
         if (input?.Definition is not { } definition || files == null || files.Count > 1)
             return Invalid("请检查报名表格式和空白附件。" + FileError);
         var form = (await db.Set<SignupForm>().FindAsync([workspaceId], ct))!;
@@ -69,14 +70,14 @@ public static partial class RegistrationModule
         if (input.RemoveTemplate || files.Count > 0)
         {
             var previous = db.Set<SignupFile>().Where(f => f.WorkspaceId == workspaceId && f.EntryId == null);
-            storage.Track(await previous.ToArrayAsync(ct));
+            foreach (var id in await previous.Select(f => f.Id).ToArrayAsync(ct)) storage.TrackRemoval(workspaceId, id);
             await previous.ExecuteDeleteAsync(ct);
         }
         if (files.Count == 1)
         {
             var file = await ReadFileAsync(files[0], workspaceId, null, storage, ct);
             if (file == null) return Invalid(FileError);
-            if (!await HasRoomAsync(db, workspaceId, file.Size, ct)) return Invalid("本会报名附件已达容量上限。");
+            if (!await storage.HasRoomAsync(workspaceId, file.Size, ct)) return Invalid("本会报名附件已达容量上限。");
             db.Add(file);
         }
         form.DefinitionJson = JsonSerializer.Serialize(definition, Json);
@@ -110,7 +111,7 @@ public static partial class RegistrationModule
     }
 
     private static async Task<IResult> TemplateAsync(Guid publicId, HttpContext http, PlatformDb db, TimeProvider clock,
-        SignupStorage storage, CancellationToken ct)
+        IPluginFiles<SignupStorage> storage, CancellationToken ct)
     {
         var form = await OpenForm(db, publicId, clock, ct);
         if (form == null) return TypedResults.NotFound();
@@ -119,10 +120,10 @@ public static partial class RegistrationModule
     }
 
     private static async Task<IResult> SubmitAsync(Guid publicId, HttpRequest request, PlatformDb db, TimeProvider clock,
-        SignupStorage storage, CancellationToken ct)
+        IPluginFiles<SignupStorage> storage, CancellationToken ct)
     {
         if (await OpenForm(db, publicId, clock, ct) == null) return TypedResults.NotFound();
-        var (input, files) = await ReadUpload<Submission>(request, ct);
+        var (input, files) = await storage.ReadFormAsync<Submission>(request, ct);
         if (input?.Values is not { } values || files == null) return Invalid("提交格式有误。" + FileError);
         // Acquire the write lock only after the upload. Shutdown unpublishes all forms in its transaction.
         await using var tx = await db.Database.BeginTransactionAsync(ct);
@@ -136,7 +137,7 @@ public static partial class RegistrationModule
             return Invalid("请检查字段和附件是否与报名表一致。");
         var workspaceId = form.WorkspaceId;
         if (await db.Set<SignupEntry>().CountAsync(e => e.WorkspaceId == workspaceId, ct) >= 5000 ||
-            !await HasRoomAsync(db, workspaceId, files.Sum(f => f.Length), ct))
+            !await storage.HasRoomAsync(workspaceId, files.Sum(f => f.Length), ct))
             return Invalid("本会报名容量已满，请联系主办方。");
         var id = Guid.NewGuid();
         var answers = new List<Answer>();

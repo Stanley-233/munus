@@ -1,0 +1,9 @@
+{
+  "id": "file",
+  "name": "文件",
+  "version": "0.2.0",
+  "minServerVersion": "0.2.0",
+  "entryAssembly": "Munus.File.dll",
+  "description": "为其他插件提供文件校验、存储、配额和下载服务。文件访问权限由使用它的插件控制。",
+  "dependencies": []
+}

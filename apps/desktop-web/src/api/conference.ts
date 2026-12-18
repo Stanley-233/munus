@@ -12,7 +12,7 @@ export interface InstructionRow {
 export interface InstructionPage { total: number; items: InstructionRow[]; nextCursor: string | null }
 export type FieldKind = 'text' | 'textarea' | 'select' | 'multiselect'
 export interface TemplateField { key: string; label: string; description?: string | null; kind: FieldKind; required: boolean; options?: string[] | null }
-export interface TemplateDefinition { name: string; titleMode: 'manual' | 'suggested' | 'fixed'; titlePattern?: string | null; fields: TemplateField[] }
+export interface TemplateDefinition { name: string; titleMode: 'manual' | 'suggested' | 'fixed'; titlePattern?: string | null; fields: TemplateField[]; allowAttachments?: boolean }
 export interface TemplateSummary { id: string; version: number; name: string; isDefault: boolean }
 export interface PublishedTemplate { id: string; version: number; isDefault: boolean; archived: boolean; definition: TemplateDefinition }
 export type FieldValues = Record<string, string | string[]>
@@ -29,3 +29,9 @@ export interface MessageDetail extends MessageRow { content: string; recipients:
 export interface ConferenceUserOption { userId: string; name: string }
 export interface AuditRow { id: number; action: string; source: string; actorId: string | null; actorName?: string | null; occurredAt: number }
 export interface AuditFilters { actors: { actorId: string; actorName: string | null }[]; actions: string[] }
+export interface ConferenceAttachment {
+  id: string
+  name: string
+  size: number
+  revisionNumber: number | null
+}

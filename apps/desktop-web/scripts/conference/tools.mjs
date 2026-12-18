@@ -15,6 +15,7 @@ const recordId = text('本会议内的记录 ID。', true)
 const strings = { type: 'array', items: { type: 'string' } }
 const templateDefinition = { type: 'object', required: true, additionalProperties: false, properties: {
   name: text('模板名称', true), titleMode: { type: 'string', required: true, enum: ['manual', 'suggested', 'fixed'] },
+  allowAttachments: { type: 'boolean', description: '是否允许代表随本模板提交附件，默认关闭。需服务器启用附件插件。' },
   titlePattern: text('用文字、{席位}、{席位简称}、{会期} 和 {字段key} 拼装标题。席位、简称和会期由系统提供，简称留空时沿用席位。自定义字段在 fields 中定义一次，标题里可以多次引用。'),
   fields: { type: 'array', required: true, items: { type: 'object', additionalProperties: false, properties: {
     key: text('唯一字段标识。只改显示名称时保留原标识。', true), label: text('代表在表单里看到的名称', true), kind: { type: 'string', required: true, enum: ['text','textarea','select','multiselect'] },

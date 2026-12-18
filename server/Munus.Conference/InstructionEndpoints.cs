@@ -17,7 +17,7 @@ public interface IConferenceToolFilter
     Task<string[]> FilterAsync(Guid workspaceId, string[] permissions, CancellationToken ct);
 }
 
-internal static class InstructionEndpoints
+public static class InstructionEndpoints
 {
     public static void MapInstructionEndpoints(this RouteGroupBuilder workspace)
     {
@@ -80,7 +80,7 @@ internal static class InstructionEndpoints
             canReview = permissionKeys.Contains(ConferenceEndpoints.Review) });
     }
 
-    internal static async Task<IQueryable<Instruction>> VisibleInstructionsAsync(Guid workspaceId, Guid actor,
+    public static async Task<IQueryable<Instruction>> VisibleInstructionsAsync(Guid workspaceId, Guid actor,
         WorkspaceAccess access, PlatformDb db, CancellationToken ct)
     {
         var instructions = db.Instructions.Where(i => i.ConferenceId == workspaceId);
@@ -141,7 +141,7 @@ internal static class InstructionEndpoints
             item.CreatedAt, item.Status, item.Version, item.RevisionNumber, revisions, reviews });
     }
 
-    private static async Task<IResult> SubmitAsync(Guid workspaceId, SubmitInstructionRequest request,
+    public static async Task<IResult> SubmitAsync(Guid workspaceId, SubmitInstructionRequest request,
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         if (await CheckSubmissionAsync(workspaceId, db, ct) is { } paused) return paused;
@@ -159,7 +159,7 @@ internal static class InstructionEndpoints
         return TypedResults.Created($"/api/v1/workspaces/{workspaceId}/instructions/{item.Id}", item);
     }
 
-    private static async Task<IResult> ResubmitAsync(Guid workspaceId, Guid id, ResubmitInstructionRequest request,
+    public static async Task<IResult> ResubmitAsync(Guid workspaceId, Guid id, ResubmitInstructionRequest request,
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
     {
         var actor = http.ActorId();
@@ -199,6 +199,7 @@ internal static class InstructionEndpoints
         var title = request.Title;
         var content = request.Content;
         var type = request.Type;
+        if (request.HasAttachments && templateId == null) return AttachmentsNotAllowed();
         if (templateId != null)
         {
             var template = await db.Set<InstructionTemplate>().FindAsync([item.ConferenceId, templateId.Value], ct);
@@ -207,11 +208,13 @@ internal static class InstructionEndpoints
                 return TypedResults.Conflict("模板已更新或归档，请重新读取后提交。");
             var schema = version == null ? null : await db.Set<TemplateVersion>().FindAsync([item.ConferenceId, templateId.Value, version.Value], ct);
             if (schema == null) return TypedResults.BadRequest("模板版本无效。");
+            var definition = TemplateDefinition.Read(schema);
+            if (request.HasAttachments && !definition.AllowAttachments) return AttachmentsNotAllowed();
             var seat = await (from m in db.Members join u in db.Users on m.UserId equals u.Id
                 where m.WorkspaceId == item.ConferenceId && m.UserId == item.SubmitterId
                 select new { Name = m.Representation ?? u.UserName ?? "", m.SeatShortName }).SingleAsync(ct);
             var round = item.RoundId is Guid r ? await db.Rounds.FindAsync([item.ConferenceId, r], ct) : null;
-            var rendered = TemplateDefinition.Read(schema).Render(request.FieldValues, title,
+            var rendered = definition.Render(request.FieldValues, title,
                 seat.Name, seat.SeatShortName, round?.Name ?? "整场会议");
             if (rendered.Error != null) return TypedResults.BadRequest(rendered.Error);
             (title, content, type) = (rendered.Title, rendered.Content, schema.Name);
@@ -227,6 +230,12 @@ internal static class InstructionEndpoints
             FieldValuesJson = request.FieldValues == null ? null : JsonSerializer.Serialize(request.FieldValues) });
         return null;
     }
+
+    private static IResult AttachmentsNotAllowed() => TypedResults.BadRequest(new
+    {
+        code = "instruction_attachments_not_allowed",
+        detail = "只有明确允许添加附件的指令模板才能随指令提交文件。"
+    });
 
     private static async Task<IResult> ReviewAsync(Guid workspaceId, Guid id, ReviewInstructionRequest request,
         HttpContext http, PlatformDb db, TimeProvider clock, ConferenceAudit audit, CancellationToken ct)
@@ -264,6 +273,8 @@ public sealed record SubmissionSwitch([property: JsonRequired] bool Paused);
 
 public record InstructionInput
 {
+    // Set by the multipart endpoint, never by the JSON payload.
+    [JsonIgnore] public bool HasAttachments { get; init; }
     public string? Title { get; init; }
     public string? Content { get; init; }
     public string? Type { get; init; }

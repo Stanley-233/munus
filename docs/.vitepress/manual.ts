@@ -55,6 +55,15 @@ const advanced = {
 
 const pluginOverview = { text: '概述', link: '/plugins/' }
 const plugins = [{
+  text: '附件', collapsed: false, items: [
+    { text: '学团', collapsed: false, items: [
+      { text: '发送附件与设置指令模板', link: '/plugins/attachments/chair' },
+    ] },
+    { text: '代表', collapsed: false, items: [
+      { text: '下载与提交附件', link: '/plugins/attachments' },
+    ] },
+  ],
+}, {
   text: '会议报名', collapsed: false, items: [
     { text: '学团', collapsed: false, items: [
       { text: '编辑并发布报名表', link: '/plugins/registration/publish' },
@@ -129,7 +138,7 @@ export const sidebar = {
   '/guide/': [guide],
   '/delegate/': [delegate],
   '/chair/': chair,
-  '/plugins/': [pluginOverview, ...plugins],
+  '/plugins/': [...pluginChapter.items, ...plugins],
   '/deployment/': operations,
   '/admin/': operations,
   '/development/': operations,

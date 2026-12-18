@@ -13,7 +13,7 @@ namespace Munus.Conference;
 public static class ConferenceEndpoints
 {
     internal const string Review = "conference.instructions.review";
-    internal const string Publish = "conference.messages.publish";
+    public const string Publish = "conference.messages.publish";
     internal const string ReadAudit = "conference.audit.read";
 
     public static void AddConferencePermissions(this IServiceCollection services)

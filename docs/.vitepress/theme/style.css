@@ -160,8 +160,8 @@ html:has(.viewer[open]) { overflow: hidden; }
 .plugin-roles h3 { font-size: 16px; font-weight: 720; padding-block: 4px; }
 @media (min-width: 960px) {
   .plugin-roles { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .plugin-roles > div:first-child { grid-column: span 2; }
-  .plugin-roles > div:first-child ol { columns: 2; column-gap: 9.6%; }
+  .plugin-roles > div:nth-child(odd) { grid-column: span 2; }
+  .plugin-roles ol:has(li:nth-child(4)) { columns: 2; column-gap: 9.6%; }
   .plugin-roles li { break-inside: avoid; }
 }
 @media (min-width: 640px) and (max-width: 959px) {
