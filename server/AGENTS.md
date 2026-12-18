@@ -5,6 +5,7 @@
 | 任务 | 入口 |
 | --- | --- |
 | 启动服务、配置数据库和实例管理员、查看 OpenAPI | [服务宿主](Munus.Server/AGENTS.md) |
+| 目录插件清单、依赖、服务注册与路由 | [插件开发](../docs/development/plugins.md)、[加载器](Munus.Server/PluginLoader.cs) |
 | 创建会议、管理席位、邀请、用户组、调动成员 | [工作区 API 与权限](Munus.Workspaces/AGENTS.md) |
 | 会议报名插件、公开收表、附件和录取入会 | [会议报名](../plugins/registration/README.md) |
 | 回合编排、现场推进、回合指令规则 | [回合 API](Munus.Round/AGENTS.md) |
@@ -30,6 +31,7 @@
 
 ```powershell
 dotnet build server/Munus.Server
+node --test tests/plugins.test.mjs
 node --test tests/conference-workflow.test.mjs tests/registration.test.mjs tests/delegate-sheet.test.mjs
 ```
 

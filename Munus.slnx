@@ -10,6 +10,7 @@
     <Project Path="core/Munus.Plugin.Abstractions/Munus.Plugin.Abstractions.csproj" />
   </Folder>
   <Folder Name="/server/">
+    <Project Path="server/Munus.Plugin.Hosting/Munus.Plugin.Hosting.csproj" />
     <Project Path="server/Munus.Authorization/Munus.Authorization.csproj" />
     <Project Path="server/Munus.Conference/Munus.Conference.csproj" />
     <Project Path="server/Munus.Identity/Munus.Identity.csproj" />

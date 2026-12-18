@@ -29,7 +29,7 @@ export default defineConfig({
       { text: '开始使用', link: '/guide/install', activeMatch: '^/guide/(?!server$)' },
       { text: '代表', link: '/delegate/', activeMatch: '^/delegate/' },
       { text: '学团', link: '/chair/', activeMatch: '^/chair/' },
-      { text: '插件', link: '/plugins/registration/', activeMatch: '^/plugins/' },
+      { text: '插件', link: '/plugins/', activeMatch: '^/plugins/' },
       { text: '部署与开发', link: '/deployment/', activeMatch: '^/((deployment|admin|development|api)/|guide/server$)' },
       { text: '关于', link: '/about/', activeMatch: '^/(about/|changelog$)' },
     ],

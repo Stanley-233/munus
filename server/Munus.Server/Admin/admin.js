@@ -233,15 +233,22 @@ function renderDirectory() {
 }
 
 function renderPlugins(plugins) {
-  table(['内置插件', '功能与影响范围', '当前状态', '操作'], plugins.map(plugin => {
+  const names = new Map(plugins.map(p => [p.key, p.name]))
+  table(['插件', '功能与依赖', '当前状态', '操作'], plugins.map(plugin => {
     const label = plugin.enabled ? '停用' : '启用'
     const name = element('strong', plugin.name)
-    name.append(element('small', plugin.key))
-    return [name, plugin.description, plugin.enabled ? '已启用' : '已停用', button(label, () => {
+    name.append(element('small', plugin.key + (plugin.external ? ' · v' + plugin.version : ' · 内置')))
+    const details = element('div', plugin.description)
+    if (plugin.minServerVersion) details.append(element('small', '最低服务端版本：' + plugin.minServerVersion))
+    if (plugin.dependencies.length) details.append(element('small', '前置插件：' + plugin.dependencies.map(id => names.get(id)).join('、')))
+    if (plugin.blockedReason) details.append(element('small', plugin.blockedReason))
+    const toggle = button(label, () => {
       openEditor(label + '「' + plugin.name + '」', label, () =>
         request('admin/plugins/' + encodeURIComponent(plugin.key), 'PUT', { enabled: !plugin.enabled }))
       $('#fields').append(element('p', plugin.description), element('p', '更改对整台服务器立即生效。'))
-    })]
+    })
+    toggle.disabled = !!plugin.blockedReason
+    return [name, details, plugin.enabled ? '已启用' : '已停用', toggle]
   }))
 }
 

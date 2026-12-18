@@ -10,8 +10,20 @@ using Munus.Authorization;
 using Munus.Conference;
 using Munus.Persistence;
 using Munus.Plugin.Abstractions;
+using Munus.Plugin.Hosting;
 
 namespace Munus.Registration;
+
+public sealed class RegistrationPlugin : IServerPlugin
+{
+    public void ConfigureServices(IServiceCollection services) => services.AddRegistration();
+
+    public Task InitializeAsync(IServiceProvider scopedServices) =>
+        scopedServices.GetRequiredService<SignupStorage>().MigrateFilesAsync();
+
+    public void MapEndpoints(RouteGroupBuilder pages, RouteGroupBuilder api, RouteGroupBuilder workspace) =>
+        RegistrationModule.MapRegistration(pages, api, workspace);
+}
 
 public static partial class RegistrationModule
 {
@@ -24,8 +36,6 @@ public static partial class RegistrationModule
     {
         services.AddScoped<SignupStorage>();
         services.AddScoped<IConferenceToolFilter, RegistrationTools>();
-        services.AddSingleton(new PluginDefinition(Key, "会议报名",
-            "允许会议所有者启用报名表、收取附件和审核报名。停用后停止所有会议收表，恢复后需重新发布。"));
         services.AddSingleton<IPluginShutdown, Shutdown>();
         services.AddSingleton(new PermissionDefinition(Manage, "管理报名表", "设计、发布及关闭本会报名表。", GrantedToOwner: true));
         services.AddSingleton(new PermissionDefinition(Review, "审核报名", "查阅报名资料、下载附件、审核并导出名单。入会另需邀请或注册权限。", GrantedToOwner: true));
@@ -34,13 +44,13 @@ public static partial class RegistrationModule
             _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) })));
     }
 
-    private sealed class RegistrationTools(PlatformDb db) : IConferenceToolFilter
+    private sealed class RegistrationTools(PlatformDb db, PluginCatalog catalog) : IConferenceToolFilter
     {
         public async Task<string[]> FilterAsync(Guid workspaceId, string[] permissions, CancellationToken ct)
         {
             if (!permissions.Any(p => p is Manage or Review)) return permissions;
-            if (await db.Set<SignupForm>().AnyAsync(f => f.WorkspaceId == workspaceId && f.Enabled &&
-                db.PluginSettings.Any(p => p.Key == Key && p.Enabled), ct)) return permissions;
+            if ((await catalog.EnabledAsync(db, ct)).Contains(Key) &&
+                await db.Set<SignupForm>().AnyAsync(f => f.WorkspaceId == workspaceId && f.Enabled, ct)) return permissions;
             return permissions.Where(p => p is not (Manage or Review)).ToArray();
         }
     }
@@ -53,20 +63,20 @@ public static partial class RegistrationModule
                 .SetProperty(f => f.Version, f => f.Version + 1), ct);
     }
 
-    public static void MapRegistration(this WebApplication app, RouteGroupBuilder api, RouteGroupBuilder workspace)
+    public static void MapRegistration(RouteGroupBuilder root, RouteGroupBuilder api, RouteGroupBuilder workspace)
     {
-        var pages = app.MapGroup("/apply").ExcludeFromDescription();
+        var pages = root.MapGroup("/apply").AllowAnonymous().ExcludeFromDescription();
         pages.MapGet("/{publicId:guid}", (HttpContext http) => Asset(http, "index.html", "text/html"));
         pages.MapGet("/form.js", (HttpContext http) => Asset(http, "form.js", "text/javascript"));
         pages.MapGet("/form.css", (HttpContext http) => Asset(http, "form.css", "text/css"));
         pages.MapGet("/brand.svg", (HttpContext http) => Asset(http, "brand.svg", "image/svg+xml"));
 
-        var forms = api.MapGroup("/registration/{publicId:guid}").RequirePlugin(Key).WithTags("Public registration");
+        var forms = api.MapGroup("/{publicId:guid}").AllowAnonymous().WithTags("Public registration");
         forms.MapGet("", PublicAsync);
         forms.MapGet("/template", TemplateAsync);
         forms.MapPost("", SubmitAsync).RequireRateLimiting(Key);
 
-        var local = workspace.MapGroup("/registration").RequirePlugin(Key).WithTags("Registration");
+        var local = workspace.WithTags("Registration");
         local.MapPut("/enabled", EnableAsync).RequireWorkspaceOwner();
         local.MapGet("", StateAsync);
         var active = local.MapGroup("").AddEndpointFilter(async (context, next) =>

@@ -5,6 +5,7 @@ import type {
   DelegateRow,
   GroupResponse,
   HealthResponse,
+  InstalledPluginResponse,
   InvitationRegistrationResponse,
   InvitationResponse,
   JoinedWorkspaceResponse,
@@ -182,6 +183,14 @@ export class MunusClient {
       method: 'POST',
       body: { token },
       authenticated: true,
+    })
+  }
+
+  async listPlugins(signal?: AbortSignal): Promise<InstalledPluginResponse[]> {
+    return this.requestJson<InstalledPluginResponse[]>('/api/v1/plugins', {
+      method: 'GET',
+      authenticated: true,
+      signal,
     })
   }
 

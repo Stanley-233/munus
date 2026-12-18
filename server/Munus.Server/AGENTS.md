@@ -28,6 +28,10 @@ dotnet run --project server/Munus.Server
 
 `Munus__Registration__DailyLimitPerUser` 控制每个操作账号在所有会议中滚动 24 小时内能批量注册的代表总数，默认 500，设为 0 可关闭批量注册。每次最多 100 人，预览不消耗额度。
 
+## 目录插件
+
+启动时扫描程序目录下的 `plugins/*/plugin.json`，按依赖顺序加载。目录变更后重启。清单、入口、发布和验证步骤见[插件开发](../../docs/development/plugins.md)。服务端构建随附报名插件，但不静态链接报名程序集。
+
 ## 会议报名
 
 后台【插件管理】可启用[会议报名](../../plugins/registration/README.md)。公开收表页面位于 `/apply/{publicId}`，请转发 `/apply/*` 和 `/api/*`，并为附件上传预留至少 11 MB 的请求体大小。空白表和报名附件存放在数据目录下的 `registration/`。禁止将此目录映射为公开静态资源。停服后备份整个数据目录。

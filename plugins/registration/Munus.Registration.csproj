@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../server/Munus.Plugin.Hosting/Munus.Plugin.Hosting.csproj" />
+    <None Update="plugin.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../server/Munus.Workspaces/Munus.Workspaces.csproj" />
     <ProjectReference Include="../../server/Munus.Conference/Munus.Conference.csproj" />
     <EmbeddedResource Include="web/*" LogicalName="Registration.%(Filename)%(Extension)" />

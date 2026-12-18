@@ -8,8 +8,21 @@ using Munus.Persistence;
 
 namespace Munus.Workspaces;
 
-internal static class PluginManagement
+public sealed record InstalledPluginResponse(string Id, string Name, string Description, string? Version,
+    bool External, bool Enabled);
+
+public static class PluginManagement
 {
+    public static void MapPluginCatalog(this RouteGroupBuilder api)
+    {
+        api.MapGet("/plugins", async (PluginCatalog catalog, PlatformDb db, CancellationToken ct) =>
+        {
+            var enabled = await catalog.EnabledAsync(db, ct);
+            return catalog.Plugins.Values.Select(p => new InstalledPluginResponse(
+                p.Key, p.Name, p.Description, p.Version, p.External, enabled.Contains(p.Key))).ToArray();
+        }).RequireAuthorization().WithTags("Plugins");
+    }
+
     internal static void MapPluginManagement(this RouteGroupBuilder admin)
     {
         admin.MapGet("/plugins", ListAsync);
@@ -18,11 +31,23 @@ internal static class PluginManagement
 
     private static async Task<IResult> ListAsync(PluginCatalog catalog, PlatformDb db, CancellationToken ct)
     {
-        var settings = await db.PluginSettings.ToDictionaryAsync(p => p.Key, p => p.Enabled, ct);
+        var enabled = await catalog.EnabledAsync(db, ct);
         return TypedResults.Ok(catalog.Plugins.Values.Select(p => new
         {
-            p.Key, p.Name, p.Description, Enabled = settings.GetValueOrDefault(p.Key, p.EnabledByDefault)
+            p.Key, p.Name, p.Description, p.External, p.Version, p.MinServerVersion, p.Dependencies,
+            Dependents = catalog.Dependents[p.Key].ToArray(),
+            Enabled = enabled.Contains(p.Key),
+            BlockedReason = BlockedReason(catalog, p.Key, !enabled.Contains(p.Key), enabled)
         }));
+    }
+
+    private static string? BlockedReason(PluginCatalog catalog, string key, bool enable, HashSet<string> enabled)
+    {
+        var blockers = enable ? catalog.Plugins[key].Dependencies.Where(id => !enabled.Contains(id))
+            : catalog.Dependents[key];
+        var names = string.Join("、", blockers.Select(id => catalog.Plugins[id].Name));
+        if (names.Length == 0) return null;
+        return enable ? $"请先启用{names}。" : $"{names}依赖此插件，移除依赖方并重启服务后才能停用。";
     }
 
     private static async Task<IResult> SetAsync(string key, PluginToggle request, PluginCatalog catalog,
@@ -30,6 +55,8 @@ internal static class PluginManagement
     {
         if (!catalog.Plugins.TryGetValue(key, out var plugin)) return TypedResults.NotFound();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (BlockedReason(catalog, key, request.Enabled, await catalog.EnabledAsync(db, ct)) is { } reason)
+            return TypedResults.Problem(statusCode: 409, title: reason);
         var setting = await db.PluginSettings.FindAsync([key], ct);
         if ((setting?.Enabled ?? plugin.EnabledByDefault) != request.Enabled)
         {

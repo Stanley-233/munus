@@ -13,8 +13,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../Munus.Plugin.Hosting/Munus.Plugin.Hosting.csproj" />
     <ProjectReference Include="..\..\core\Munus.Kernel\Munus.Kernel.csproj" />
-    <ProjectReference Include="..\..\plugins\registration\Munus.Registration.csproj" />
+    <ProjectReference Include="../../plugins/registration/Munus.Registration.csproj"
+                      ReferenceOutputAssembly="false" Private="false" OutputItemType="RegistrationPlugin" />
     <ProjectReference Include="..\Munus.Conference\Munus.Conference.csproj" />
     <ProjectReference Include="..\Munus.Round\Munus.Round.csproj" />
     <ProjectReference Include="..\Munus.Time\Munus.Time.csproj" />
@@ -23,7 +25,20 @@
     <ProjectReference Include="..\Munus.Authorization\Munus.Authorization.csproj" />
   </ItemGroup>
 
+  <!-- Build and ship the default plugin without linking it into the host. -->
+  <Target Name="BundleRegistration" AfterTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <ContentWithTargetPath Include="@(RegistrationPlugin)"
+                             TargetPath="plugins/registration/Munus.Registration.dll"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+      <ContentWithTargetPath Include="../../plugins/registration/plugin.json"
+                             TargetPath="plugins/registration/plugin.json"
+                             CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+
   <PropertyGroup>
+    <VersionPrefix>0.2.0</VersionPrefix>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

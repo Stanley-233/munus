@@ -10,6 +10,15 @@ export interface SessionResponse {
   user: AccountResponse
 }
 
+export interface InstalledPluginResponse {
+  id: string
+  name: string
+  description: string
+  version: string | null
+  external: boolean
+  enabled: boolean
+}
+
 export interface WorkspaceResponse {
   id: string
   name: string

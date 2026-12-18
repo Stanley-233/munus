@@ -28,6 +28,11 @@ const numerals = new Intl.NumberFormat('zh-CN-u-nu-hanidec')
     <div class="contents">
       <section v-for="(chapter, i) in contents" :key="chapter.text" :class="{ 'plugin-chapter': 'roles' in chapter }">
         <h2><span aria-hidden="true">{{ numerals.format(i + 1) }}</span>{{ chapter.text }}</h2>
+        <ol>
+          <li v-for="item in chapter.items" :key="item.link">
+            <a :href="page(item.link)">{{ item.text }}</a>
+          </li>
+        </ol>
         <div v-if="'roles' in chapter" class="plugin-roles">
           <div v-for="role in chapter.roles" :key="role.text">
             <h3>{{ role.text }}</h3>
@@ -38,11 +43,6 @@ const numerals = new Intl.NumberFormat('zh-CN-u-nu-hanidec')
             </ol>
           </div>
         </div>
-        <ol v-else>
-          <li v-for="item in chapter.items" :key="item.link">
-            <a :href="page(item.link)">{{ item.text }}</a>
-          </li>
-        </ol>
       </section>
     </div>
     <footer>

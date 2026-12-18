@@ -53,15 +53,15 @@ const advanced = {
   ],
 }
 
+const pluginOverview = { text: '概述', link: '/plugins/' }
 const plugins = [{
   text: '会议报名', collapsed: false, items: [
     { text: '学团', collapsed: false, items: [
-      { text: '启用会议报名', link: '/plugins/registration/' },
-      { text: '用 AI 设计报名表', link: '/plugins/registration/design' },
       { text: '编辑并发布报名表', link: '/plugins/registration/publish' },
-      { text: '用 AI 统计志愿', link: '/plugins/registration/analyze' },
       { text: '审核报名与导出名单', link: '/plugins/registration/review' },
       { text: '为录取的代表办理入会', link: '/plugins/registration/admit' },
+      { text: '用 AI 设计报名表', link: '/plugins/registration/design' },
+      { text: '用 AI 统计志愿', link: '/plugins/registration/analyze' },
     ] },
     { text: '代表', collapsed: false, items: [
       { text: '填写报名表并上传材料', link: '/plugins/registration/apply' },
@@ -77,7 +77,7 @@ const admin = {
     { text: '创建用户', link: '/admin/account' },
     { text: '查看会议成员', link: '/admin/members' },
     { text: '调整用户所属会议', link: '/admin/placement' },
-    { text: '管理内置插件', link: '/admin/plugins' },
+    { text: '管理插件', link: '/admin/plugins' },
     { text: '查阅审计日志', link: '/admin/audit' },
   ],
 }
@@ -97,6 +97,7 @@ const development = {
   collapsed: false,
   text: '开发参考', items: [
     { text: '运行开发环境', link: '/development/' },
+    { text: '插件开发', link: '/development/plugins' },
     { text: '调试会议接口', link: '/development/debug' },
     { text: '维护手册', link: '/development/manual' },
     { text: 'API 参考', link: '/api/' },
@@ -115,12 +116,12 @@ export const about = {
 const chair = [preparation, session, advanced]
 const operations = [deployment, admin, development]
 
-export const contents = [delegate, ...chair, ...plugins.map(plugin => ({
-  text: '插件 · ' + plugin.text, roles: plugin.items,
-})), ...operations]
-export const chapters = [guide, delegate, ...chair, ...plugins.flatMap(plugin =>
-  plugin.items.map(role => ({ text: plugin.text + ' · ' + role.text, items: role.items }))),
-  ...operations, about]
+const pluginChapter = { text: '插件', items: [pluginOverview] }
+const pluginRoles = plugins.flatMap(plugin =>
+  plugin.items.map(role => ({ text: plugin.text + ' · ' + role.text, items: role.items })))
+
+export const contents = [delegate, ...chair, { ...pluginChapter, roles: pluginRoles }, ...operations]
+export const chapters = [guide, delegate, ...chair, pluginChapter, ...pluginRoles, ...operations, about]
 
 export const sidebar = {
   // VitePress 按前缀匹配，保留旧地址时让更具体的路径优先。
@@ -128,7 +129,7 @@ export const sidebar = {
   '/guide/': [guide],
   '/delegate/': [delegate],
   '/chair/': chair,
-  '/plugins/': plugins,
+  '/plugins/': [pluginOverview, ...plugins],
   '/deployment/': operations,
   '/admin/': operations,
   '/development/': operations,

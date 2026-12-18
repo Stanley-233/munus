@@ -1,6 +1,6 @@
 # 会议报名插件
 
-内置插件键为 `registration`，默认关闭。使用说明见[会议报名手册](../../docs/plugins/registration/index.md)。[插件入口](RegistrationModule.cs)负责注册权限、路由和停用处理，公开页面随插件程序集发布。
+目录插件 ID 为 `registration`，默认关闭。构建和发布服务端时，[清单](plugin.json)和 `Munus.Registration.dll` 一起放入程序目录的 `plugins/registration/`。[插件入口](RegistrationModule.cs)负责注册权限、迁移旧附件、挂载路由和处理停用，公开页面嵌入程序集。参见[插件开发](../../docs/development/plugins.md)和[编辑并发布报名表](../../docs/plugins/registration/publish.md)。
 
 学团可以继续用腾讯问卷收表，把录取名单导入 Munus。希望在同一个工作台完成审核、分配席位和入会的会议，可以启用报名插件。两种做法都沿用核心的邀请与批量注册。
 

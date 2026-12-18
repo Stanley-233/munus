@@ -5,7 +5,7 @@ using Munus.Conference;
 using Munus.Identity;
 using Munus.Persistence;
 using Munus.Round;
-using Munus.Registration;
+using Munus.Server;
 using Munus.Time;
 using Munus.Workspaces;
 using Scalar.AspNetCore;
@@ -16,10 +16,11 @@ builder.Services.AddProblemDetails();
 builder.Services.AddMunusIdentity();
 builder.Services.AddWorkspaceAuthorization();
 builder.Services.AddInstanceAdministration();
-builder.Services.AddRegistration();
 builder.Services.AddConferencePermissions();
 builder.Services.AddTimelinePermissions();
 builder.Services.AddConferenceRounds();
+using var startupLogs = LoggerFactory.Create(logging => logging.AddSimpleConsole());
+var plugins = PluginLoader.Load(builder.Services, startupLogs.CreateLogger("Munus.Plugins"));
 
 var dataDirectory = builder.Configuration["Munus:DataDirectory"] ??
     Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "Server");
@@ -39,7 +40,7 @@ Directory.CreateDirectory(Path.GetDirectoryName(databasePath)!);
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<PlatformDb>().Database.MigrateAsync();
-    await scope.ServiceProvider.GetRequiredService<SignupStorage>().MigrateFilesAsync();
+    foreach (var plugin in plugins.Values) await plugin.InitializeAsync(scope.ServiceProvider);
     await IdentityModule.InitializeAdministratorAsync(scope.ServiceProvider, app.Configuration);
 }
 
@@ -60,6 +61,7 @@ app.MapGet("/api/health", () => TypedResults.Ok(new HealthResponse("ok")));
 app.MapAdminPage();
 
 var api = app.MapGroup("/api/v1");
+api.MapPluginCatalog();
 api.MapInstanceAdminEndpoints();
 api.MapIdentityEndpoints();
 api.MapInvitationRedemptionEndpoints();
@@ -73,7 +75,7 @@ workspace.MapGroupEndpoints();
 workspace.MapConferenceEndpoints();
 workspace.MapTimelineEndpoints();
 workspace.MapRoundEndpoints();
-app.MapRegistration(api, workspace);
+app.MapPlugins(api, workspace, plugins);
 
 app.Run();
 

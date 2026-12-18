@@ -6,6 +6,7 @@
 
 | 方法和路径 | 行为 |
 | --- | --- |
+| `GET /plugins` | 登录即可查询服务器已加载的全部插件，包括停用的插件。返回 `id`、`name`、`description`、`version`、`external` 和实例级 `enabled`。 |
 | `GET /workspaces`、`POST /workspaces` | 登录用户列出自己的会议，或提交 `name` 创建会议并成为所有者。 |
 | `GET /workspaces/{workspaceId}`、`GET /workspaces/{workspaceId}/access` | 成员读取会议及自己在本会的角色和权限。 |
 | `POST /workspaces/{workspaceId}/members/register` | 需要 `workspace.members.register`。提交 1–100 条 `rows`，每条含 `username`、初始 `password` 和可选的席位字段、`groupId`。默认仅校验，`confirm: true` 时整批创建并入会。仅所有者和权限管理员可以指定用户组。 |
@@ -45,7 +46,7 @@
 | 方法和路径（相对于 `/api/v1`） | 行为 |
 | --- | --- |
 | `GET /admin/directory` | 查看全服账号、会议和有效的成员关系。 |
-| `GET /admin/plugins`、`PUT /admin/plugins/{key}` | 列出已注册的内置插件，提交 `{"enabled":true}` 启用，传 `false` 停用。状态存入实例数据库。 |
+| `GET /admin/plugins`、`PUT /admin/plugins/{key}` | 列出已加载插件及依赖关系，提交 `{"enabled":true}` 启用，传 `false` 停用。前置未启用或仍有插件依赖停用目标时返回 409。状态存入实例数据库。 |
 | `GET /admin/audit` | 查询实例管理员登录、退出、开户、建会、成员调动和插件启停记录。 |
 | `GET /admin/audit/conferences` | 启用 `conference-audit` 后可跨会议查询操作摘要，可传 `workspaceId`。两种日志均支持 `actorId`、`action`、`beforeId`、`limit`（1–200，默认 50）。 |
 | `POST /admin/users`、`POST /admin/workspaces` | 使用 `username`、`password` 创建普通账号，或用 `name`、`ownerId` 代建会议。 |

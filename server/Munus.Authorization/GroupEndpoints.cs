@@ -36,9 +36,7 @@ public static class GroupEndpoints
         Guid workspaceId, HttpContext http, WorkspaceAccess access, PlatformDb db, PluginCatalog catalog, CancellationToken ct)
     {
         var membership = await access.FindAsync(workspaceId, http.ActorId(), ct);
-        var settings = await db.PluginSettings.ToDictionaryAsync(p => p.Key, p => p.Enabled, ct);
-        var enabled = catalog.Plugins.Values.Where(p => settings.GetValueOrDefault(p.Key, p.EnabledByDefault))
-            .Select(p => p.Key).ToArray();
+        var enabled = (await catalog.EnabledAsync(db, ct)).ToArray();
         return TypedResults.Ok(new WorkspaceAccessResponse(membership!.IsOwner, membership.IsPermissionAdministrator,
             await access.EffectivePermissionsAsync(membership, ct), enabled));
     }
