@@ -103,7 +103,7 @@ window.__ModuleLoader__.load({
             async function refresh() {
               try {
                 const response = await fetch('/_munus/updates', { signal: controller.signal })
-                if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return
+                if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) throw new Error()
                 const snapshot = await response.json()
                 if (snapshot.phase === 'unpackaged' || !snapshot.current) return
                 if (!controller.signal.aborted) setState(snapshot)
@@ -114,16 +114,19 @@ window.__ModuleLoader__.load({
             return () => { controller.abort(); clearTimeout(timer) }
           }, [])
           if (!state) return null
-          const { phase, version, current, percent, error } = state
+          const { phase, version, current, percent, error, startedAt } = state
+          const elapsed = Math.max(0, Math.floor((Date.now() - Date.parse(startedAt)) / 1000))
+          const duration = elapsed ? ` · ${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, '0')}` : ''
           const labels = {
             idle: '检查更新', current: checked ? `已是最新版本 · ${current}` : `检查更新 · ${current}`, checking: '正在检查更新…',
             available: `下载更新 · ${version}`, downloading: `正在下载 · ${percent}%`,
+            merging: `正在合并更新包${duration}`, verifying: `正在校验更新包${duration}`,
             ready: `重启并更新到 ${version}`, restarting: '正在重启…',
           }
           const retry = { check: '检查失败，重新检查', download: '下载失败，重新下载', restart: '重启失败，再试一次' }
           const action = phase === 'available' ? 'download' : phase === 'ready' ? 'restart' : 'check'
           return createElement(MenuItemButton, {
-            separatorBefore: true, disabled: ['checking', 'downloading', 'restarting'].includes(phase),
+            separatorBefore: true, disabled: ['checking', 'downloading', 'merging', 'verifying', 'restarting'].includes(phase),
             icon: createElement(IconDownloadOutlineRegular, { size: 16 }),
             onSelect: async () => {
               if (pending.current) return

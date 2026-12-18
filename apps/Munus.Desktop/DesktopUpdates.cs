@@ -10,6 +10,7 @@ internal sealed class DesktopUpdates
     private const string Repository = "https://github.com/Stanley-233/munus";
     private readonly UpdateManager manager;
     private readonly SemaphoreSlim operation = new(1);
+    private readonly Lock progressLock = new();
     private readonly string cachePath;
     private volatile UpdateState state;
     private UpdateInfo? available;
@@ -20,9 +21,9 @@ internal sealed class DesktopUpdates
     internal DesktopUpdates()
     {
         var localFeed = Environment.GetEnvironmentVariable("MUNUS_UPDATE_DIRECTORY");
-        manager = string.IsNullOrEmpty(localFeed)
-            ? new UpdateManager(new GithubSource(Repository, null, prerelease: false))
-            : new UpdateManager(new SimpleFileSource(new DirectoryInfo(localFeed)));
+        manager = new DesktopUpdateManager(string.IsNullOrEmpty(localFeed)
+            ? new GithubSource(Repository, null, prerelease: false)
+            : new SimpleFileSource(new DirectoryInfo(localFeed)), SetDownloadPhase);
         var current = manager.CurrentVersion?.ToString();
         state = new(manager.IsInstalled ? "idle" : "unpackaged", current);
         cachePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -118,8 +119,11 @@ internal sealed class DesktopUpdates
                 if (available is null) { SaveCheck(); return state; }
                 state = state with { Phase = "downloading" };
             }
-            await manager.DownloadUpdatesAsync(available, percent => state = state with { Percent = percent });
-            state = state with { Phase = "ready" };
+            await manager.DownloadUpdatesAsync(available, percent =>
+            {
+                lock (progressLock) state = state with { Percent = percent };
+            });
+            state = state with { Phase = "ready", Percent = 100 };
         }
         catch (Exception ex)
         {
@@ -129,6 +133,11 @@ internal sealed class DesktopUpdates
         }
         finally { operation.Release(); }
         return state;
+    }
+
+    private void SetDownloadPhase(string phase)
+    {
+        lock (progressLock) state = state with { Phase = phase, StartedAt = DateTimeOffset.UtcNow };
     }
 
     private UpdateState Restart(HttpContext context)
@@ -152,6 +161,47 @@ internal sealed class DesktopUpdates
     }
 
     private sealed record CheckCache(DateTimeOffset CheckedAt, string? Current, string Phase, string? Version, string Source);
-    internal sealed record UpdateState(string Phase, string? Current, string? Version = null, int Percent = 0, string? Error = null);
+    internal sealed record UpdateState(string Phase, string? Current, string? Version = null, int Percent = 0,
+        string? Error = null, DateTimeOffset? StartedAt = null);
+}
+
+internal sealed class DesktopUpdateManager(IUpdateSource source, Action<string> phase) : UpdateManager(source)
+{
+    private int remainingDeltas;
+
+    protected override async Task DownloadAndApplyDeltaUpdates(UpdateInfo updates, string targetFile,
+        Action<int> progress, CancellationToken cancelToken)
+    {
+        remainingDeltas = updates.DeltasToTarget.Length;
+        try
+        {
+            await base.DownloadAndApplyDeltaUpdates(updates, targetFile, progress, cancelToken);
+        }
+        catch
+        {
+            // Velopack can retry with the full package.
+            phase("downloading");
+            throw;
+        }
+    }
+
+    protected override async Task VerifyPackageChecksumAsync(VelopackAsset release, string? filePathOverride = null)
+    {
+        if (release.Type == VelopackAssetType.Delta)
+        {
+            await base.VerifyPackageChecksumAsync(release, filePathOverride);
+            // Delta downloads can run concurrently. Only the last verified part starts the merge.
+            if (Interlocked.Decrement(ref remainingDeltas) == 0) phase("merging");
+            return;
+        }
+
+        phase("verifying");
+        try { await base.VerifyPackageChecksumAsync(release, filePathOverride); }
+        catch
+        {
+            phase("downloading");
+            throw;
+        }
+    }
 }
 #endif
