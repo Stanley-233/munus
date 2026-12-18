@@ -66,8 +66,7 @@ def downloads():
         raise ValueError(f"Unexpected release tag: {tag}")
     assets = {item["name"]: item["url"] for item in release["assets"] if item["state"] == "uploaded"}
     platforms = [("Windows · x64", "win-x64", "exe"), ("macOS · Apple 芯片", "osx-arm64", "pkg"),
-                 ("macOS · Intel", "osx-x64", "pkg"), ("Linux · x64", "linux-x64", "AppImage"),
-                 ("Linux · ARM64", "linux-arm64", "AppImage")]
+                 ("Linux · x64", "linux-x64", "AppImage"), ("Linux · ARM64", "linux-arm64", "AppImage")]
     heading = f'当前稳定版 [{tag}]({release["url"]})'
     desktop_rows = [heading, "", "| 系统与架构 | 桌面端 |", "| --- | --- |"]
     server_rows = [heading, "", "| 系统与架构 | 自包含 | 精简版 |", "| --- | --- | --- |"]

@@ -5,7 +5,7 @@
 | 系统 | 架构 | Desktop | Server |
 | --- | --- | --- | --- |
 | Windows | x64 | `.exe` 安装器，使用 WebView2 | `.zip` |
-| macOS | Apple Silicon、Intel | `.pkg` 安装器 | `.tar.gz` |
+| macOS | Apple Silicon | `.pkg` 安装器 | `.tar.gz` |
 | Linux | x64、arm64 | `.AppImage` | `.tar.gz` |
 
 Linux 桌面端需要 GTK 3、WebKitGTK 4.1、libnotify 和 AppImage 的 FUSE 运行环境。给 AppImage 添加执行权限后即可打开。macOS 安装包的 Developer ID 签名与公证取决于构建环境中配置的 Apple 凭据。Linux Server 启动及升级见[服务部署](../../server/Munus.Server/AGENTS.md)。

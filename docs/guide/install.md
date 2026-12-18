@@ -13,7 +13,7 @@
 
 ## macOS
 
-1. 打开苹果菜单里的【关于本机】。M 系列芯片选 Apple 芯片版，Intel 处理器选 Intel 版。
+1. 仅支持 Apple 芯片（M 系列）。下载 Apple 芯片版 PKG 文件。
 2. 双击下载好的 PKG 文件，按提示安装，再从【应用程序】打开 Munus。
 
 ## Linux

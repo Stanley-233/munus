@@ -11,7 +11,7 @@ from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "artifacts"
-CHANNELS = ("win-x64", "linux-x64", "linux-arm64", "osx-x64", "osx-arm64")
+CHANNELS = ("win-x64", "linux-x64", "linux-arm64", "osx-arm64")
 
 
 def run(*args):
