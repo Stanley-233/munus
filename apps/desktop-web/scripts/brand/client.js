@@ -2,6 +2,8 @@ window.__ModuleLoader__.load({
   id: 'munus-workbench-brand',
   factory(require) {
     const { createElement, useLayoutEffect, useRef, useState } = require('react')
+    const { IconGlobeOutlineRegular } = require('@deepseek-ai/dsh-client-ui-primitives/client')
+    const CONFERENCE_REF_RE = /^@\[([^\]\n]+)\]\(munus-conference:[^)\s]+\)$/
     return {
       inject: ['slots'],
       apply(ctx) {
@@ -83,6 +85,42 @@ window.__ModuleLoader__.load({
           style: { fontFamily: "'Manrope', var(--munus-font-brand, sans-serif)", fontWeight: 700, letterSpacing: '-0.02em' },
         }, 'AI 对话'))
 
+        ctx.inject(['uiConversation'], scope => {
+          const conferenceReferenceRule = {
+            id: 'munus-conference',
+            order: 15,
+            match(text, from) {
+              const wire = /@\[([^\]\n]+)\]\(munus-conference:[^)\s]+\)/gu
+              wire.lastIndex = from
+              const matched = wire.exec(text)
+              if (!matched) return undefined
+              return {
+                id: 'munus-conference',
+                start: matched.index,
+                end: matched.index + matched[0].length,
+                data: { label: matched[1] },
+              }
+            },
+          }
+          scope.uiConversation.userText.register(conferenceReferenceRule)
+          scope.slots.inject('conversation.user.text.node', () =>
+            scope.slots.register({ name: 'conversation.user.text.node', key: 'munus-conference', priority: 100 },
+              function ConferenceReference({ node, raw }) {
+                return createElement('span', {
+                  className: 'munus-conference-ref-chip',
+                  'data-ref-chip': 'munus-conference',
+                  title: raw,
+                },
+                createElement(IconGlobeOutlineRegular, {
+                  size: 16,
+                  className: 'munus-conference-ref-icon',
+                  'aria-hidden': true,
+                }),
+                node.data.label)
+              }),
+          )
+        })
+
         const conference = window.munusConference
         if (!conference) return
         ctx.inject(['inputTriggers'], scope => {
@@ -93,11 +131,30 @@ window.__ModuleLoader__.load({
             async candidates(_session, { query, quoted, drilled }) {
               const ws = conference.getSnapshot()?.workspace
               if (!ws || quoted || drilled || !(`会议 ${ws.name}`).toLocaleLowerCase().includes(query.toLocaleLowerCase())) return []
-              return [{ name: '会议', label: ws.name, description: ws.role, value: ws.id }]
+              return [{ name: '会议', label: ws.name, icon: IconGlobeOutlineRegular, value: ws.id }]
             },
             onPick({ candidate }) {
               const ws = conference.getSnapshot()?.workspace
-              if (ws && ws.id === candidate.value) return { text: `会议「${ws.name}」（我的角色：${ws.role}） ` }
+              if (!ws || ws.id !== candidate.value) return
+              const safeName = ws.name.replace(/[\]\r\n]/g, ' ').trim() || '当前会议'
+              const mention = `@[${safeName}](munus-conference:${ws.id})`
+              return {
+                insert: {
+                  source: '会议',
+                  ref: mention,
+                  label: safeName,
+                  clipboardText: `@${safeName}`,
+                },
+              }
+            },
+            codec: {
+              clipboardText(ref) {
+                const matched = CONFERENCE_REF_RE.exec(ref)
+                return matched ? `@${matched[1]}` : ref
+              },
+              serialize(ref) {
+                return Promise.resolve(ref)
+              },
             },
           }
           scope.effect(() => {

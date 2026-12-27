@@ -399,6 +399,23 @@ body {
   width: 100%;
 }
 
+.munus-conference-ref-chip {
+  display: inline;
+  max-width: 100%;
+  margin: 0 2px;
+  color: var(--munus-accent);
+  font-weight: 500;
+  white-space: inherit;
+  overflow-wrap: anywhere;
+}
+
+.munus-conference-ref-icon {
+  vertical-align: -0.15em;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 4px;
+}
+
 /* Shared Cards, Lists & Controls */
 .munus-card,
 .munus-section-card {
