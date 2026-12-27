@@ -8,6 +8,8 @@ import type { useRoundState } from './roundData.ts'
 import { RoundCountdown } from './RoundCountdown.tsx'
 import { OverviewClock } from './Timeline.tsx'
 import { useInbox } from './inboxState.ts'
+import { TimeRangeFilter } from './TimeRangeFilter.tsx'
+import { applyTimeRange, emptyTimeRange, hasTimeRange, type TimeRange } from './timeRange.ts'
 
 export function Overview({ api, userId, name, role, live, review, canPublish, canAdvance, canManageTimeline, go }: {
   api: ConferenceApi; userId: string; name: string; role: string; live: ReturnType<typeof useRoundState>; review: boolean; canPublish: boolean
@@ -77,15 +79,17 @@ const auditPageSize = 30
 export function Audit({ api }: { api: ConferenceApi }) {
   const [actorId, setActorId] = useState('')
   const [action, setAction] = useState('')
+  const [timeRange, setTimeRange] = useState<TimeRange>(emptyTimeRange)
   const [pages, setPages] = useState<number[]>([])
   const filters = useConferenceQuery('audit-filters', api.auditFilters)
   const params = new URLSearchParams({ limit: String(auditPageSize + 1) })
   if (actorId) params.set('actorId', actorId)
   if (action) params.set('action', action)
+  applyTimeRange(params, timeRange)
   if (pages.length) params.set('beforeId', String(pages.at(-1)))
   const entries = useConferenceQuery(params.toString(), signal => api.audit(params, signal))
   const rows = entries.data?.slice(0, auditPageSize)
-  const filtered = !!(actorId || action)
+  const filtered = Boolean(actorId || action || hasTimeRange(timeRange))
   return <><div className="meeting-title"><h1>操作日志</h1><Refresh onClick={() => { setPages([]); entries.refresh(); filters.refresh() }} /></div>
     <div className="meeting-tools" role="group" aria-label="筛选操作日志">
       <select aria-label="操作用户" value={actorId} disabled={!filters.data} onChange={e => { setActorId(e.target.value); setPages([]) }}>
@@ -96,7 +100,10 @@ export function Audit({ api }: { api: ConferenceApi }) {
         <option value="">全部操作类型</option>
         {filters.data?.actions.map(key => <option key={key} value={key}>{actionLabels[key] ?? key}</option>)}
       </select>
-      {filtered && <button className="meeting-text-button" onClick={() => { setActorId(''); setAction(''); setPages([]) }}>清除筛选</button>}
+      <TimeRangeFilter value={timeRange} onChange={next => { setTimeRange(next); setPages([]) }} label="按操作时间筛选" />
+      {filtered && <button type="button" className="meeting-text-button" onClick={() => {
+        setActorId(''); setAction(''); setTimeRange(emptyTimeRange); setPages([])
+      }}>清除筛选</button>}
     </div>
     {filters.error && <ReadState error={filters.error} retry={filters.refresh} />}
     {rows ? <>{rows.length ? <div className="meeting-table-scroll"><table className="meeting-table">

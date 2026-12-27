@@ -51,15 +51,21 @@ public static class ConferenceEndpoints
         return TypedResults.Ok(new { actors, actions });
     }
 
+    internal static bool IsValidTimeRange(long? from, long? to) =>
+        from is not < 0 && to is not < 0 && (!from.HasValue || !to.HasValue || from <= to);
+
     private static async Task<IResult> ListAuditAsync(Guid workspaceId, Guid? actorId, string? action, string? targetType,
-        Guid? targetId, long? beforeId, int? limit, PlatformDb db, CancellationToken ct)
+        Guid? targetId, long? from, long? to, long? beforeId, int? limit, PlatformDb db, CancellationToken ct)
     {
         if (limit is < 1 or > 200) return TypedResults.BadRequest("Limit must be 1–200.");
+        if (!IsValidTimeRange(from, to)) return TypedResults.BadRequest("开始时间不能晚于结束时间。");
         var query = db.AuditEvents.Where(x => x.ConferenceId == workspaceId);
         if (actorId.HasValue) query = query.Where(x => x.ActorId == actorId);
         if (action != null) query = query.Where(x => x.Action == action);
         if (targetType != null) query = query.Where(x => x.TargetType == targetType);
         if (targetId.HasValue) query = query.Where(x => x.TargetId == targetId);
+        if (from.HasValue) query = query.Where(x => x.OccurredAt >= from.Value);
+        if (to.HasValue) query = query.Where(x => x.OccurredAt <= to.Value);
         if (beforeId.HasValue) query = query.Where(x => x.Id < beforeId);
         var entries = query.OrderByDescending(x => x.Id).Take(limit ?? 100)
             .Select(x => new

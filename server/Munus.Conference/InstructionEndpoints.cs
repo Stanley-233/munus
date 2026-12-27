@@ -103,10 +103,12 @@ public static class InstructionEndpoints
     }
 
     private static async Task<IResult> ListAsync(Guid workspaceId, string? status, Guid? roundId, Guid? submitterId,
-        HttpContext http, WorkspaceAccess access, PlatformDb db, CancellationToken ct)
+        long? from, long? to, HttpContext http, WorkspaceAccess access, PlatformDb db, CancellationToken ct)
     {
         if (status != null && status != InstructionStatus.Submitted && !InstructionStatus.IsReviewDecision(status))
             return TypedResults.BadRequest("Unknown instruction status.");
+        if (!ConferenceEndpoints.IsValidTimeRange(from, to))
+            return TypedResults.BadRequest("开始时间不能晚于结束时间。");
         var query = await VisibleInstructionsAsync(workspaceId, http.ActorId(), access, db, ct);
         if (submitterId != null) query = query.Where(x => x.SubmitterId == submitterId);
         if (status != null) query = query.Where(x => x.Status == status);
@@ -115,9 +117,11 @@ public static class InstructionEndpoints
                         join r in db.InstructionRevisions
                             on new { i.ConferenceId, InstructionId = i.Id, Number = i.RevisionNumber }
                             equals new { r.ConferenceId, r.InstructionId, r.Number }
-                        orderby r.SubmittedAt, i.Id
                         select new { i.Id, i.RoundId, i.SubmitterId, i.Status, i.Version, i.RevisionNumber,
                             i.CreatedAt, r.Title, r.Type, r.SubmittedAt, r.SimulationAtMs };
+        if (from.HasValue) summaries = summaries.Where(x => x.SubmittedAt >= from.Value);
+        if (to.HasValue) summaries = summaries.Where(x => x.SubmittedAt <= to.Value);
+        summaries = summaries.OrderBy(x => x.SubmittedAt).ThenBy(x => x.Id);
         return TypedResults.Ok(await summaries.ToArrayAsync(ct));
     }
 

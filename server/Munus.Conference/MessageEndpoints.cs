@@ -60,7 +60,7 @@ public static class MessageEndpoints
             .Select(u => new { UserId = u.Id, Name = u.UserName }).ToArrayAsync(ct));
     }
 
-    private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, Guid? senderId, string? audience, string? query, Guid? tagId, int? limit, int? offset,
+    private static async Task<IResult> ListAsync(Guid workspaceId, Guid? roundId, Guid? senderId, string? audience, string? query, Guid? tagId, long? from, long? to, int? limit, int? offset,
         HttpContext http, TimeProvider clock, PlatformDb db, CancellationToken ct)
     {
         var actor = http.ActorId();
@@ -68,8 +68,11 @@ public static class MessageEndpoints
         if (tagId != null) messages = messages.Where(m => db.Set<MessageTagLink>().Any(l =>
             l.ConferenceId == workspaceId && l.MessageId == m.Id && l.TagId == tagId));
         if (limit is < 1 or > 100 || offset is < 0) return TypedResults.BadRequest("无效的分页参数。");
+        if (!ConferenceEndpoints.IsValidTimeRange(from, to)) return TypedResults.BadRequest("开始时间不能晚于结束时间。");
         if (roundId != null) messages = messages.Where(x => x.RoundId == roundId);
         if (senderId != null) messages = messages.Where(x => x.SenderId == senderId);
+        if (from.HasValue) messages = messages.Where(x => x.CreatedAt >= from.Value);
+        if (to.HasValue) messages = messages.Where(x => x.CreatedAt <= to.Value);
         if (audience != null)
         {
             if (audience is not ("conference" or "recipients")) return TypedResults.BadRequest("Unknown message audience.");

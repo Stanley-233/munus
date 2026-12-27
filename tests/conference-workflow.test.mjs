@@ -140,6 +140,47 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     assert.deepEqual([...first, ...rest].map(e => e.id), expected)
     assert.deepEqual(await request(admin, 'GET', base + '/audit?action=instruction.reviewed&actorId=' + alice.user.id), [])
   })
+  await t.test('instructions, messages and audit support inclusive UTC time range filters', async () => {
+    const t1 = 1_700_000_000_000
+    const t2 = 1_700_003_600_000
+    const t3 = 1_700_007_200_000
+    const room = await request(admin, 'POST', '/workspaces', { name: 'TimeFilterRoom' }, 201)
+    const root = '/workspaces/' + room.id
+    const grp = await request(admin, 'POST', root + '/groups', {
+      name: 'Chairs', permissionKeys: ['conference.instructions.review', 'conference.messages.publish', 'conference.audit.read'],
+    }, 201)
+    await request(admin, 'PUT', root + '/groups/' + grp.id + '/members/' + chair.user.id, undefined, 204)
+    const i1 = await request(admin, 'POST', root + '/instructions', { title: 'Early', content: 'early' }, 201)
+    const i2 = await request(admin, 'POST', root + '/instructions', { title: 'Middle', content: 'middle' }, 201)
+    const i3 = await request(admin, 'POST', root + '/instructions', { title: 'Late', content: 'late' }, 201)
+    const m1 = await request(admin, 'POST', root + '/messages', { title: 'M1', content: 'c1', audience: 'conference' }, 201)
+    const m2 = await request(admin, 'POST', root + '/messages', { title: 'M2', content: 'c2', audience: 'conference' }, 201)
+    const m3 = await request(admin, 'POST', root + '/messages', { title: 'M3', content: 'c3', audience: 'conference' }, 201)
+    const sqlite = new DatabaseSync(join(dir, 'munus.db'))
+    try {
+      const upRev = sqlite.prepare('UPDATE InstructionRevisions SET SubmittedAt = ? WHERE InstructionId = ?')
+      upRev.run(t1, i1.id.toUpperCase()); upRev.run(t2, i2.id.toUpperCase()); upRev.run(t3, i3.id.toUpperCase())
+      const upMsg = sqlite.prepare('UPDATE Messages SET CreatedAt = ? WHERE Id = ?')
+      upMsg.run(t1, m1.id.toUpperCase()); upMsg.run(t2, m2.id.toUpperCase()); upMsg.run(t3, m3.id.toUpperCase())
+      const upAud = sqlite.prepare('UPDATE AuditEvents SET OccurredAt = ? WHERE TargetId = ? AND Action = ?')
+      upAud.run(t1, m1.id.toUpperCase(), 'message.published')
+      upAud.run(t2, m2.id.toUpperCase(), 'message.published')
+      upAud.run(t3, m3.id.toUpperCase(), 'message.published')
+    } finally { sqlite.close() }
+
+    const sRange = await request(admin, 'GET', `${root}/instructions/search?from=${t1}&to=${t2}`)
+    assert.deepEqual(sRange.items.map(x => x.id), [i2.id, i1.id])
+    assert.equal(sRange.total, 2)
+    assert.deepEqual(await request(admin, 'GET', `${root}/instructions/search?from=${t2}&to=${t2}&mode=count`), { total: 1 })
+    assert.deepEqual((await request(admin, 'GET', `${root}/instructions?from=${t2}`)).map(x => x.id), [i2.id, i3.id])
+    assert.deepEqual((await request(admin, 'GET', `${root}/messages?from=${t2}&to=${t3}`)).map(x => x.id), [m3.id, m2.id])
+    assert.deepEqual((await request(admin, 'GET', `${root}/messages?to=${t1}`)).map(x => x.id), [m1.id])
+    assert.deepEqual((await request(admin, 'GET', `${root}/audit?action=message.published&from=${t2}&to=${t2}`)).map(x => x.targetId), [m2.id])
+    await request(admin, 'GET', `${root}/instructions/search?from=${t3}&to=${t1}`, undefined, 400)
+    await request(admin, 'GET', `${root}/instructions?from=-1`, undefined, 400)
+    await request(admin, 'GET', `${root}/messages?from=${t3}&to=${t1}`, undefined, 400)
+    await request(admin, 'GET', `${root}/audit?from=${t3}&to=${t1}`, undefined, 400)
+  })
   const decisions = await Promise.all(['approved', 'inProgress'].map(decision =>
     request(admin, 'POST', instructions + '/' + standalone.id + '/reviews',
       { expectedVersion: 1, decision }, [200, 409])))

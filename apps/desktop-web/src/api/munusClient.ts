@@ -542,7 +542,7 @@ export class MunusClient {
     const options = { authenticated: true, source: 'agent' as const, signal }
     if (tool === 'list_instruction') {
       const query = new URLSearchParams()
-      for (const key of ['query', 'round', 'submitterId', 'mode', 'limit', 'cursor']) {
+      for (const key of ['query', 'round', 'submitterId', 'from', 'to', 'mode', 'limit', 'cursor']) {
         if (args[key] != null) query.set(key, String(args[key]))
       }
       if (Array.isArray(args.statuses)) for (const status of args.statuses) query.append('statuses', String(status))
@@ -602,7 +602,7 @@ export class MunusClient {
       case 'list_message_recipients': return { items: await send('/messages/recipients') }
       case 'list_messages': {
         const query = new URLSearchParams({ limit: String(args.limit ?? 20) })
-        for (const key of ['query', 'senderId', 'tagId', 'roundId', 'audience', 'offset']) {
+        for (const key of ['query', 'senderId', 'tagId', 'roundId', 'audience', 'from', 'to', 'offset']) {
           if (args[key] != null) query.set(key, String(args[key]))
         }
         return { items: await send('/messages?' + query) }

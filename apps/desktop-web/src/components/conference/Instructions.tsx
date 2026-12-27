@@ -7,6 +7,8 @@ import { Empty, ReadState, Refresh } from './QueryState.tsx'
 import { InstructionForm } from './InstructionForm.tsx'
 import { simulationStamp } from '../../api/timeline.ts'
 import { MeetingDialog } from './MeetingDialog.tsx'
+import { TimeRangeFilter } from './TimeRangeFilter.tsx'
+import { applyTimeRange, emptyTimeRange, hasTimeRange, type TimeRange } from './timeRange.ts'
 
 export function Status({ value }: { value: InstructionStatus }) {
   return <span className="meeting-status" data-status={value}>{instructionStatus[value] ?? value}</span>
@@ -46,6 +48,7 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
   const [status, setStatus] = useState(review ? 'submitted' : '')
   const [round, setRound] = useState('')
   const [submitter, setSubmitter] = useState('')
+  const [timeRange, setTimeRange] = useState<TimeRange>(emptyTimeRange)
   const submitters = useConferenceQuery('instruction-submitters', signal => review ? api.instructionSubmitters(signal) : Promise.resolve([]))
   const [cursors, setCursors] = useState<string[]>([])
   const [selected, setSelected] = useState<string | null>(null)
@@ -56,10 +59,13 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
   if (query.trim()) params.set('query', query.trim())
   if (round) params.set('round', round)
   if (status) params.set('statuses', status)
+  applyTimeRange(params, timeRange)
   if (cursors.length) params.set('cursor', cursors[cursors.length - 1])
   const list = useConferenceQuery(params.toString(), signal => api.instructions(params, signal))
   const write = useWrite()
   const updated = () => { setCursors([]); list.refresh() }
+  const defaultStatus = review ? 'submitted' : ''
+  const filtered = Boolean(query.trim() || round || submitter || status !== defaultStatus || hasTimeRange(timeRange))
   return <>
     <div className="meeting-title"><h1>{review ? '指令批改' : '我的指令'}</h1><div><Refresh onClick={() => { list.refresh(); if (review) submitters.refresh() }} />
       {(!review || canManageIntake) && <SubmissionControl api={api} onCreate={review ? undefined : () => setCreate(true)} />}</div></div>
@@ -72,6 +78,10 @@ export function Instructions({ api, rounds, userId, review, canManageIntake }: {
         <option value="">全部会期</option><option value="none">未关联会期</option>{rounds.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}</select>
       {review && <select aria-label="筛选提交者" value={submitter} onChange={e => { setSubmitter(e.target.value); setCursors([]) }}>
         <option value="">全部提交者</option>{submitters.data?.map(s => <option key={s.userId} value={s.userId}>{s.name}</option>)}</select>}
+      <TimeRangeFilter value={timeRange} onChange={next => { setTimeRange(next); setCursors([]) }} label="按提交时间筛选" />
+      {filtered && <button type="button" className="meeting-text-button" onClick={() => {
+        setQuery(''); setStatus(defaultStatus); setRound(''); setSubmitter(''); setTimeRange(emptyTimeRange); setCursors([])
+      }}>清除筛选</button>}
     </div>
     {review && submitters.error && <ReadState error={submitters.error} retry={submitters.refresh} />}
     {list.data ? <>

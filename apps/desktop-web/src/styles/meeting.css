@@ -216,6 +216,52 @@ button.meeting-overview-round:hover { text-decoration: underline; text-underline
 }
 .meeting-search { display: flex; align-items: center; gap: 6px; color: var(--munus-text-secondary); }
 .meeting-search input { width: min(180px, 48vw); padding: 0; border: 0; background: transparent; }
+.meeting-time-filter { position: relative; display: inline-flex; }
+.meeting-time-trigger {
+  display: inline-flex; align-items: center; border: 1px solid var(--munus-border-strong);
+  border-radius: 7px; background: var(--munus-bg-base); color: var(--munus-text-primary);
+}
+.meeting-time-trigger.is-active {
+  border-color: var(--munus-accent);
+  background: var(--munus-accent-soft);
+  color: var(--munus-accent);
+}
+.meeting-time-button {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 10px;
+  border: 0; border-radius: 6px; background: transparent; white-space: nowrap;
+}
+.meeting-time-button svg { flex: none; color: var(--munus-text-secondary); }
+.meeting-time-trigger.is-active .meeting-time-button svg { color: var(--munus-accent); }
+.meeting-time-clear {
+  display: inline-grid; place-items: center; width: 24px; height: 24px; margin-inline-end: 4px;
+  border: 0; border-radius: 5px; background: transparent; color: inherit;
+}
+.meeting-time-button:hover, .meeting-time-clear:hover { background: var(--munus-bg-hover); }
+.meeting-time-popover {
+  position: absolute; top: calc(100% + 6px); left: 0; z-index: 35;
+  width: min(312px, calc(100vw - 32px)); padding: 12px;
+  border: 1px solid var(--munus-border); border-radius: 10px;
+  background: var(--munus-bg-layer); color: var(--munus-text-primary);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.14);
+  display: flex; flex-direction: column; gap: 12px;
+}
+.meeting-time-popover[data-align='end'] { left: auto; right: 0; }
+.meeting-time-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.meeting-time-preset {
+  padding: 4px 9px; border: 1px solid var(--munus-border); border-radius: 999px;
+  background: var(--munus-bg-subtle); color: var(--munus-text-secondary); font-size: 12px;
+}
+.meeting-time-preset:hover { background: var(--munus-bg-hover); color: var(--munus-text-primary); }
+.meeting-time-fields { display: grid; gap: 8px; }
+.meeting-time-fields label { display: grid; gap: 4px; font-size: 12px; color: var(--munus-text-secondary); }
+.meeting-time-fields input {
+  width: 100%; min-width: 0; padding: 6px 9px;
+  border: 1px solid var(--munus-border-strong); border-radius: 7px;
+  background: var(--munus-bg-base); color: var(--munus-text-primary); font-size: 13px;
+}
+.meeting-time-error { margin: 0; font-size: 12px; }
+.meeting-time-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 2px; }
+.meeting-time-actions .meeting-primary { padding: 5px 14px; font-size: 13px; }
 .meeting-pagination { justify-content: flex-end; padding-block: 12px; }
 .meeting-pagination > span { margin-inline-end: auto; }
 .meeting-primary, .meeting-secondary {

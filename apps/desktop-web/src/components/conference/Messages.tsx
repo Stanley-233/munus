@@ -9,6 +9,8 @@ import { Empty, ReadState, Refresh, RoundField } from './QueryState.tsx'
 import { MeetingDialog } from './MeetingDialog.tsx'
 import { useInbox } from './inboxState.ts'
 import { formatApiError } from '../../api/munusClient.ts'
+import { TimeRangeFilter } from './TimeRangeFilter.tsx'
+import { applyTimeRange, emptyTimeRange, type TimeRange } from './timeRange.ts'
 
 const audienceLabels = { conference: '公开消息', recipients: '非对称消息' }
 const audienceOptions = Object.entries(audienceLabels).map(([value, label]) => <option key={value} value={value}>{label}</option>)
@@ -36,6 +38,7 @@ export function Messages({ api, userId, rounds, canPublish }: { api: ConferenceA
   const [query, setQuery] = useState('')
   const [audience, setAudience] = useState('')
   const [tag, setTag] = useState('')
+  const [timeRange, setTimeRange] = useState<TimeRange>(emptyTimeRange)
   const tags = useConferenceQuery('all-message-tags', signal => api.tags(signal, true))
   const [sender, setSender] = useState<ConferenceUserOption | null>(null)
   const { messagesChange } = useInbox()
@@ -45,6 +48,7 @@ export function Messages({ api, userId, rounds, canPublish }: { api: ConferenceA
   if (audience) filters.set('audience', audience)
   if (tag) filters.set('tagId', tag)
   if (sender) filters.set('senderId', sender.userId)
+  applyTimeRange(filters, timeRange)
   const list = useConferenceQuery(filters.toString(), signal => api.messages(signal, filters), undefined, messagesChange)
   const [selected, setSelected] = useState<string | null>(null)
   const [compose, setCompose] = useState(false)
@@ -64,7 +68,10 @@ export function Messages({ api, userId, rounds, canPublish }: { api: ConferenceA
         <option value="">全部发布者</option>
         {sender && !options.some(s => s.userId === sender.userId) && <option value={sender.userId}>{sender.name}</option>}
         {options.map(s => <option key={s.userId} value={s.userId}>{s.name}</option>)}</select>
-      {filters.size > 0 && <button className="meeting-text-button" onClick={() => { setQuery(''); setAudience(''); setTag(''); setSender(null) }}>清除筛选</button>}
+      <TimeRangeFilter value={timeRange} onChange={setTimeRange} label="按发布时间筛选" />
+      {filters.size > 0 && <button type="button" className="meeting-text-button" onClick={() => {
+        setQuery(''); setAudience(''); setTag(''); setSender(null); setTimeRange(emptyTimeRange)
+      }}>清除筛选</button>}
     </div>
     {tags.error && <ReadState error={tags.error} retry={tags.refresh} />}
     {senders.error && <ReadState error={senders.error} retry={senders.refresh} />}

@@ -10,9 +10,9 @@
 | `GET /instructions/context` | 获取当前账号在本会的席位、权限和当前会期，供指令表单和 Agent 使用。 |
 | `GET /instructions/submission-switch`、`PUT /instructions/submission-switch` | 成员可读 `{paused}`。所有者或拥有 `conference.instructions.intake.manage` 权限的成员可传 `{"paused": true}` 暂停，或传 `false` 恢复。每场会议默认允许提交。暂停期间首次提交和退回重提返回 409 和 `instruction_submission_paused`，主席可继续批改。 |
 | `POST /instructions` | 有启用模板时传 `templateId`、`templateVersion`、`fieldValues`，按模板决定标题。没有启用模板时传 `title`、`content` 和可选的 `type`。 |
-| `GET /instructions`、`GET /instructions/{id}` | 列表可组合 `submitterId`、`status` 和 `roundId` 筛选。详情包含按序排列的 `revisions` 和 `reviews`。代表可见自己的指令和正式反馈，有批改权限的成员可见全会指令和内部备注。 |
+| `GET /instructions`、`GET /instructions/{id}` | 列表可组合 `submitterId`、`status`、`roundId` 和时间区间 `from`/`to`（UTC Unix 毫秒，含边界）筛选。详情包含按序排列的 `revisions` 和 `reviews`。代表可见自己的指令和正式反馈，有批改权限的成员可见全会指令和内部备注。 |
 | `GET /instructions/submitters` | 返回当前账号在本会可见的全部指令提交者，每项包含 `userId` 和显示名 `name`，可用于筛选各页指令。 |
-| `GET /instructions/search` | `query` 搜索标题和当前正文，可组合 `statuses`（可重复）、`submitterId` 和 `round`（`current`、`none` 或会期 ID）。默认最近 10 条，`limit` 为 1–30。沿用筛选条件，将 `nextCursor` 作为 `cursor` 翻页。仅计数用 `mode=count`，结果为 `total`。 |
+| `GET /instructions/search` | `query` 搜索标题和当前正文，可组合 `statuses`（可重复）、`submitterId`、`round`（`current`、`none` 或会期 ID）和时间区间 `from`/`to`（UTC Unix 毫秒，含边界）。默认最近 10 条，`limit` 为 1–30。沿用筛选条件，将 `nextCursor` 作为 `cursor` 翻页。仅计数用 `mode=count`，结果为 `total`。 |
 | `POST /instructions/{id}/reviews` | 传 `expectedVersion` 和批改内容。`decision` 可取 `inProgress`、`returned`、`approved`、`rejected`、`feedbacked`。退回、驳回或标为已反馈要填写 `feedback`。可单独提交 `internalNote`，指令状态保持原值。 |
 | `POST /instructions/{id}/revisions` | 退回后由原提交人传 `expectedVersion` 及修订内容。模板指令传原模板版本的 `fieldValues` 和可选手填标题，自由文本指令传 `title`、`content` 和可选的 `type`。 |
 
@@ -43,7 +43,7 @@
 | `GET /message-tags`、`POST /message-tags`、`PATCH /message-tags/{id}`、`DELETE /message-tags/{id}` | 列出、创建、改名或归档标签。写名称时传 `{name}`。列表支持 `includeArchived=true`。 |
 | `POST /messages` | 传 `title`、`content` 和可选的 `roundId`、`tagIds`。公开消息使用 `audience: "conference"`，非对称消息使用 `audience: "recipients"` 并传 `recipients: [{userId, readableAt?}]`。省略收件人的可见时间即刻投递。 |
 | `GET /messages/recipients`、`GET /messages/senders` | 前者供有发布权限的成员选择收件席位，返回用户 ID 与显示名。后者返回当前账号能读到的消息发布者 ID 和用户名。 |
-| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按账号和投递时间读取消息。`query` 搜索标题或正文，可与 `senderId`、`audience`、`roundId`、`tagId` 组合筛选。发送人可查看投递名单，有发布权限时可撤回自己发出的消息。撤回后收件人无法从列表或详情读取。 |
+| `GET /messages`、`GET /messages/{id}`、`DELETE /messages/{id}` | 按账号和投递时间读取消息。`query` 搜索标题或正文，可与 `senderId`、`audience`、`roundId`、`tagId` 及时间区间 `from`/`to`（UTC Unix 毫秒，含边界）组合筛选。发送人可查看投递名单，有发布权限时可撤回自己发出的消息。撤回后收件人无法从列表或详情读取。 |
 | `PUT /messages/{id}/read` | 打开可读消息后标为本账号已读，重复调用返回 204。自己发布的消息不计未读。列表和详情返回 `unread`，查询本身不会改变已读状态。 |
 | `GET /events` | 成员使用 Bearer 凭据订阅当前会议的 SSE。连接建立时返回该账号的收件快照，之后在可见状态变化时推送新快照。重连直接恢复当前状态。 |
 
@@ -63,7 +63,7 @@
 
 | 方法和路径 | 请求与行为 |
 | --- | --- |
-| `GET /audit` | 按 ID 倒序查询，可组合 `actorId`、`action`、`targetType`、`targetId`。用 `beforeId` 向前翻页，`limit` 为 1–200。 |
+| `GET /audit` | 按 ID 倒序查询，可组合 `actorId`、`action`、`targetType`、`targetId` 和时间区间 `from`/`to`（UTC Unix 毫秒，含边界）。用 `beforeId` 向前翻页，`limit` 为 1–200。 |
 | `GET /audit/filters` | 返回本会完整日志中出现的操作用户和操作类型。 |
 
 业务变更与审计事件同事务落库，记录认证账号、动作、目标和关联记录 ID。调用方可通过 `X-Munus-Client` 声明展示来源 `ui` 或 `agent`，默认值为 `api`。

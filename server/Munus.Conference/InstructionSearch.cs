@@ -7,7 +7,7 @@ using Munus.Persistence;
 namespace Munus.Conference;
 
 public sealed record InstructionSearchRequest(string? Query, string[]? Statuses, string? Round,
-    Guid? SubmitterId, string? Mode, int? Limit, string? Cursor);
+    Guid? SubmitterId, long? From, long? To, string? Mode, int? Limit, string? Cursor);
 
 internal static class InstructionSearch
 {
@@ -16,6 +16,7 @@ internal static class InstructionSearch
     {
         var limit = search.Limit ?? 10;
         if (limit is < 1 or > 30 || search.Mode is not (null or "list" or "count") || search.Query?.Length > 250 ||
+            !ConferenceEndpoints.IsValidTimeRange(search.From, search.To) ||
             search.Statuses?.Any(s => s != InstructionStatus.Submitted && !InstructionStatus.IsReviewDecision(s)) == true)
             return TypedResults.BadRequest("Invalid instruction search filters.");
 
@@ -48,6 +49,8 @@ internal static class InstructionSearch
                    select new { i.Id, i.RoundId, RoundName = round == null ? null : round.Name,
                        i.SubmitterId, Submitter = m.Representation ?? m.RoleName ?? u.UserName, i.Status,
                        i.RevisionNumber, i.Version, r.Title, r.Content, r.SubmittedAt, r.SimulationAtMs };
+        if (search.From.HasValue) rows = rows.Where(r => r.SubmittedAt >= search.From.Value);
+        if (search.To.HasValue) rows = rows.Where(r => r.SubmittedAt <= search.To.Value);
         if (!string.IsNullOrWhiteSpace(search.Query))
         {
             var term = search.Query.Trim().ToLowerInvariant();

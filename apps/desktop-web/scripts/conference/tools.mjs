@@ -98,7 +98,10 @@ const definitions = {
     action: { type: 'string', required: true, enum: ['create','rename','archive'] }, id: text('改名或归档的标签 ID'), name: text('新名称') } },
   list_messages: { description: '查询当前成员可读的消息摘要，默认 20 条。', parameters: {
     query: text('标题或正文关键词'), tagId: text('标签 ID'), senderId: text('发布者 ID'), roundId: text('会期 ID'),
-    audience: { type: 'string', enum: ['conference','recipients'] }, limit: { type: 'integer' }, offset: { type: 'integer' } } },
+    audience: { type: 'string', enum: ['conference','recipients'] },
+    from: { type: 'integer', description: '起始现实时间（含），UTC Unix 毫秒。' },
+    to: { type: 'integer', description: '截止现实时间（含），UTC Unix 毫秒。' },
+    limit: { type: 'integer' }, offset: { type: 'integer' } } },
   get_message: { description: '读取一条可见消息的正文和标签。', parameters: { id: recordId } },
   list_message_recipients: { description: '查询可投递的席位及其 ID。', parameters: {} },
   publish_message: { description: '正式发布公开或非对称消息。编写草稿时在对话中起草。', parameters: {
@@ -115,6 +118,8 @@ const definitions = {
         description: '待批用 submitted；尚未处理完可同时选 submitted 和 inProgress。' },
       round: text('current 表示当前会期，none 表示全会级，也可填会期 ID。省略表示所有会期。'),
       submitterId: text('可选的提交席位用户 ID。'),
+      from: { type: 'integer', description: '起始提交时间（含），UTC Unix 毫秒。' },
+      to: { type: 'integer', description: '截止提交时间（含），UTC Unix 毫秒。' },
       mode: { type: 'string', enum: ['list', 'count'] },
       limit: { type: 'integer', description: '每页 1–30 条，默认 10 条。' },
       cursor: text('沿用相同筛选条件，传入上一页的 nextCursor。'),
