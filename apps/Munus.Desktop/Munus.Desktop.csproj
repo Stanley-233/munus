@@ -45,6 +45,8 @@
     </PropertyGroup>
     <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.."
           Command="pnpm --filter desktop-web deploy --legacy --prod --node-linker hoisted --force --yes &quot;$(DshHostOutput)&quot;" />
+    <Exec WorkingDirectory="$(MSBuildProjectDirectory)/../.."
+          Command="node scripts/prune-dsh-host.mjs &quot;$(DshHostOutput)&quot;" />
   </Target>
 
 </Project>

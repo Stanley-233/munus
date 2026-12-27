@@ -60,6 +60,25 @@ def check_server(rid, version, tmp, *, fdd):
         raise RuntimeError(f"Packaged server health check failed ({proc.poll()})")
 
 
+def check_client_modules(ready):
+    def fetch(path):
+        request = Request(ready["origin"] + "/" + path.lstrip("/"),
+                          headers={"x-munus-dsh-secret": ready["secret"]})
+        return urlopen(request, timeout=10)
+
+    with fetch("_munus/boot-injections") as response:
+        injections = json.load(response)["injections"]
+    boot = next((row["value"] for row in injections if row.get("name") == "__DSH_BOOT__"), None)
+    if not boot or not boot["batches"] or not any(row["id"] == "munus-workbench-brand" for row in boot["entries"]):
+        raise RuntimeError("Bundled DSH did not register the Munus client")
+    # Client bundles are served on demand. Startup alone won't catch missing plugin files.
+    for batch in boot["batches"]:
+        with fetch(batch["url"]) as response:
+            if "javascript" not in response.headers.get_content_type() or not response.read():
+                raise RuntimeError(f"Invalid DSH client script: {batch['url']}")
+    print(f"Verified {len(boot['entries'])} DSH client modules in {len(boot['batches'])} batches")
+
+
 def check_desktop(rid, version, tmp):
     stage = OUT / "stage" / version / rid / "desktop"
     node = stage / "runtime" / ("node.exe" if rid.startswith("win-") else "node")
@@ -71,12 +90,8 @@ def check_desktop(rid, version, tmp):
         for _ in range(180):
             for line in (tmp / "boot.log").read_text(encoding="utf-8", errors="replace").splitlines():
                 if line.startswith("MUNUS_DSH_HOST_READY:"):
-                    ready = json.loads(line.split(":", 1)[1])
-                    request = Request(ready["origin"] + "/_munus/boot-injections",
-                                      headers={"x-munus-dsh-secret": ready["secret"]})
-                    with urlopen(request, timeout=5) as response:
-                        if json.load(response)["injections"]:
-                            return
+                    check_client_modules(json.loads(line.split(":", 1)[1]))
+                    return
             if proc.poll() is not None:
                 break
             time.sleep(0.25)

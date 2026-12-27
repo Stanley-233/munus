@@ -52,7 +52,7 @@ jobs:
       - name: Install build tools
         run: |
           npm install -g "$(node -p "require('./package.json').packageManager")"
-          pnpm install --frozen-lockfile
+          pnpm install --filter desktop-web --frozen-lockfile
           dotnet tool restore
       - name: Install AppImage tools
         if: runner.os == 'Linux'
@@ -73,11 +73,10 @@ jobs:
           fi
       - name: Build desktop and server
         run: |
+          node --test tests/prune-dsh-host.test.mjs
           args=()
           if [[ -n "$PREVIEW_VERSION" ]]; then args+=(--preview); fi
-          python scripts/release.py desktop "$VERSION" --rid "$RID" "${args[@]}"
-          python scripts/release.py server "$VERSION" --rid "$RID"
-          python scripts/release.py server "$VERSION" --rid "$RID" --fdd
+          python scripts/release.py all "$VERSION" --rid "$RID" "${args[@]}"
       - name: Start both server packages and bundled DSH Host
         run: python scripts/verify-release.py "$RID" "$VERSION"
       - uses: actions/upload-artifact@v4

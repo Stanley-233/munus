@@ -1,5 +1,6 @@
 """Build native Munus release assets from the repository root."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import json
 from pathlib import Path
 import re
@@ -58,8 +59,7 @@ def bundle_node(stage, rid):
             (runtime / "LICENSE").write_bytes(source.read())
 
 
-def desktop(rid, version, stage, dest, release_notes):
-    publish("apps/Munus.Desktop", stage, rid, version)
+def pack_desktop(rid, version, stage, dest, release_notes):
     bundle_node(stage, rid)
     feed = OUT / "feeds" / rid
     feed.mkdir(parents=True, exist_ok=True)
@@ -92,6 +92,7 @@ def desktop(rid, version, stage, dest, release_notes):
 
 
 def server(rid, version, stage, dest, *, fdd):
+    stage = stage / ("server-fdd" if fdd else "server")
     publish("server/Munus.Server", stage, rid, version, self_contained=not fdd)
     name = f"Munus-Server-{version}-{rid}" + ("-fdd" if fdd else "")
     if rid.startswith("win-"):
@@ -108,7 +109,7 @@ def server(rid, version, stage, dest, *, fdd):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("product", choices=["desktop", "server", "notes"])
+    parser.add_argument("product", choices=["desktop", "server", "all", "notes"])
     parser.add_argument("version")
     parser.add_argument("--rid", choices=CHANNELS)
     parser.add_argument("--preview", action="store_true", help="use the unreleased changelog for a local build")
@@ -125,12 +126,24 @@ def main():
     if not args.rid:
         parser.error("--rid is required when building a package")
     dest = OUT / "release" / args.version / args.rid
-    stage = OUT / "stage" / args.version / args.rid / (args.product + ("-fdd" if args.fdd else ""))
+    stage = OUT / "stage" / args.version / args.rid
     dest.mkdir(parents=True, exist_ok=True)
-    if args.product == "desktop":
-        desktop(args.rid, args.version, stage, dest, notes(args.version, args.preview))
-    else:
+    if args.product == "server":
         server(args.rid, args.version, stage, dest, fdd=args.fdd)
+        return
+
+    publish("apps/Munus.Desktop", stage / "desktop", args.rid, args.version)
+    desktop_args = (args.rid, args.version, stage / "desktop", dest, notes(args.version, args.preview))
+    if args.product == "desktop":
+        pack_desktop(*desktop_args)
+        return
+
+    # The projects share MSBuild outputs. Only overlap Velopack with the server publishes.
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        desktop = pool.submit(pack_desktop, *desktop_args)
+        server(args.rid, args.version, stage, dest, fdd=False)
+        server(args.rid, args.version, stage, dest, fdd=True)
+        desktop.result()
 
 
 if __name__ == "__main__":

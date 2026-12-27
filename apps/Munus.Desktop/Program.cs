@@ -11,7 +11,12 @@ internal static class Program
     {
         if (TryParseDisplayMode(args, out var displayUrl, out var displayTitle))
         {
-            RunWindow(displayUrl!, displayTitle ?? "Munus 投屏", window => window.SetMaximized(true));
+            RunWindow(displayUrl!, displayTitle ?? "Munus 投屏", window =>
+            {
+                // WinToast otherwise registers a Start menu shortcut for each display title.
+                if (OperatingSystem.IsWindows()) window.SetNotificationsEnabled(false);
+                window.SetMaximized(true);
+            });
             return;
         }
 

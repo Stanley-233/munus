@@ -23,15 +23,15 @@ Linux 桌面端需要 GTK 3、WebKitGTK 4.1、libnotify 和 AppImage 的 FUSE �
 从仓库根目录安装锁定版本的 Node、pnpm、.NET 10 SDK 和 Python 3，再在目标平台运行。以 Windows x64 为例：
 
 ```powershell
-pnpm install --frozen-lockfile
+pnpm install --filter desktop-web --frozen-lockfile
 dotnet tool restore
-python scripts/release.py desktop 0.1.0 --rid win-x64 --preview
-python scripts/release.py server 0.1.0 --rid win-x64
-python scripts/release.py server 0.1.0 --rid win-x64 --fdd
+python scripts/release.py all 0.1.0 --rid win-x64 --preview
 python scripts/verify-release.py win-x64 0.1.0
 ```
 
-每个平台同时生成自包含和框架依赖（`-fdd`）两种服务端包。验证脚本分别在独立目录解压、启动并检查数据库和健康接口。
+`all` 会在桌面编译结束后并行执行 Velopack 打包和服务端构建。单独构建时可换成 `desktop`、`server` 或 `server` 加 `--fdd`。验证脚本分别解压两种服务端包并检查数据库和健康接口，还会用随包的 Node.js 启动 DSH Host，检查工作台插件和客户端脚本。
+
+桌面发布用 `pnpm deploy --prod` 安装 DSH Host 依赖，再由[裁剪脚本](../../scripts/prune-dsh-host.mjs)清理发布目录。仅由 Vite 打包到前端的库放在 `apps/desktop-web/package.json` 的 `devDependencies` 中，避免把前端依赖和冲突版本带进 Host。升级 DSH 后可在构建日志中查看 `DSH node_modules` 的文件数。
 
 可分发的构件位于 `artifacts/release/<版本>/<rid>/`。本地更新源位于 `artifacts/feeds/<rid>/`。安装第一版，将 `MUNUS_UPDATE_DIRECTORY` 设为这个目录的绝对路径并启动应用。再用更大的版本号执行相同打包命令，即可在侧栏「更多」中检查、下载、重启并验证更新。每个平台和架构使用独立的更新清单。
 

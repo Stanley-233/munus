@@ -147,7 +147,7 @@ internal sealed class DesktopUpdates
         {
             if (state.Phase != "ready" || CloseWindow is not { } close || manager.UpdatePendingRestart is not { } pending)
                 return state;
-            manager.WaitExitThenApplyUpdates(pending, silent: true, restart: true);
+            manager.WaitExitThenApplyUpdates(pending, silent: false, restart: true);
             state = state with { Phase = "restarting", Error = null };
             context.Response.OnCompleted(() => { _ = Task.Run(close); return Task.CompletedTask; });
         }
