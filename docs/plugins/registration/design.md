@@ -12,7 +12,7 @@
 
 <Screen name="registration-design" alt="在 AI 对话中引用古巴导弹危机，要求助手起草代表报名表并先保存草稿" />
 
-如果同时需要规范字段标识、志愿结构和后续统计口径，可以在输入框输入 `/munus-conference-design` 调用会议设计技能。
+如果同时需要规范字段标识、志愿结构和后续统计口径，可以在输入框输入 `/munus-registration` 调用会议报名与志愿分析技能。
 
 ## 核对保存好的草稿
 

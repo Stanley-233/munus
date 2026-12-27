@@ -121,6 +121,79 @@ window.__ModuleLoader__.load({
           )
         })
 
+        ctx.inject(['inputTriggers'], scope => {
+          function localizeSkillCandidate(item) {
+            if (!item || typeof item.name !== 'string' || !item.name.startsWith('munus-') || typeof item.description !== 'string') {
+              return item
+            }
+            const colon = item.description.indexOf('：')
+            if (colon <= 0 || colon > 24) return item
+            const prefix = item.description.slice(0, colon)
+            const sep = prefix.lastIndexOf(' · ')
+            const tag = sep >= 0 ? prefix.slice(0, sep + 3) : ''
+            const label = (sep >= 0 ? prefix.slice(sep + 3) : prefix).trim()
+            const rest = item.description.slice(colon + 1).trim()
+            if (!label) return item
+            return { ...item, label, description: tag + rest }
+          }
+
+          function matchesQuery(item, terms) {
+            const haystack = `${item.label ?? ''} ${item.name} ${item.description ?? ''}`.toLocaleLowerCase()
+            return terms.every(term => haystack.includes(term))
+          }
+
+          const patchedSources = new Map()
+          function patchSkillSource(src) {
+            if (!src || src.trigger !== '/' || src.name !== 'skill' || patchedSources.has(src)) return
+            const originalCandidates = src.candidates.bind(src)
+            patchedSources.set(src, src.candidates)
+            src.candidates = async (session, req) => {
+              const query = (req.query ?? '').trim()
+              if (!query) {
+                const all = (await originalCandidates(session, req)).map(localizeSkillCandidate)
+                return [
+                  ...all.filter(item => item.name.startsWith('munus-')),
+                  ...all.filter(item => !item.name.startsWith('munus-')),
+                ]
+              }
+              const [direct, full] = await Promise.all([
+                originalCandidates(session, req),
+                originalCandidates(session, { ...req, query: '' }),
+              ])
+              const terms = query.toLocaleLowerCase().split(/\s+/u).filter(Boolean)
+              const munusMatches = full
+                .filter(item => item.name.startsWith('munus-'))
+                .map(localizeSkillCandidate)
+                .filter(item => matchesQuery(item, terms))
+              const seen = new Set(munusMatches.map(item => item.name))
+              const rest = direct
+                .map(localizeSkillCandidate)
+                .filter(item => !seen.has(item.name))
+              return [...munusMatches, ...rest]
+            }
+          }
+
+          scope.effect(() => {
+            const service = scope.inputTriggers
+            const liveSources = service.live?.sources
+            if (Array.isArray(liveSources)) {
+              for (const src of liveSources) patchSkillSource(src)
+            }
+            const originalRegister = service.registerSource
+            service.registerSource = function registerPatchedSource(src) {
+              patchSkillSource(src)
+              return originalRegister.call(this, src)
+            }
+            return () => {
+              service.registerSource = originalRegister
+              for (const [src, original] of patchedSources) {
+                src.candidates = original
+              }
+              patchedSources.clear()
+            }
+          })
+        })
+
         const conference = window.munusConference
         if (!conference) return
         ctx.inject(['inputTriggers'], scope => {

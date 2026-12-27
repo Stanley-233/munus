@@ -15,7 +15,7 @@
 
 指令首次提交和退回重提同时受全会开关和现场回合规则控制。检查使用服务器处理请求时的当前回合；指令仍可单独选择是否关联某个会期。重提按原指令模板判断。暂停倒计时不会改变本回合的提交规则。
 
-DSH 公开 `get_round_state`，管理回合者另有 `get_round_plan`、`publish_round_plan`、`control_round`。离线可通过 `munus-conference-design` Skill 起草 `{"steps":[...]}` JSON，再在回合页面打开和发布。
+DSH 公开 `get_round_state`，管理回合者另有 `get_round_plan`、`publish_round_plan`、`control_round`。离线可通过 `munus-round-plan` Skill 起草 `{"steps":[...]}` JSON，再在回合页面打开和发布。
 
 计划可带一个 `loop` 对象，以 `firstKey`、`lastKey` 指定连续区间，含首尾。正整数 `cycles` 为总轮数（含首轮），省略或为 null 时持续执行。未配置循环的计划顺序执行一次。区间外的计划项只执行一次。循环内的实际回合各有独立 ID、递增的 Number、带轮次的 Name 和从 1 开始的 CycleNumber。每次进入阶段都会重新开始该阶段的计时。现场操作 `exitLoop` 立即进入循环后的第一项，没有后续项时结束计划。执行中的循环设置固定，跨轮后整段已执行阶段都受 lockedCount 保护。
 

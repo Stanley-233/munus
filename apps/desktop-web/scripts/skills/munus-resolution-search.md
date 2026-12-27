@@ -1,6 +1,6 @@
 ---
 name: munus-resolution-search
-description: 在线查找联合国决议、草案、修正案和表决记录。适用于按议题寻找先例、按文号查原文或追溯草案到通过文本的变化。
+description: 联合国文件检索：在线查找联合国决议、草案、修正案和表决记录。适用于按议题寻找先例、按文号查原文或追溯草案到通过文本的变化。
 ---
 
 优先查[联合国数字图书馆](https://digitallibrary.un.org/?ln=zh_CN)。有文号时按完整文号检索，保留届次和版本后缀。只有议题时，组合机构、年份与中英文关键词。查草案可加 `draft resolution`，查表决可加 `voting record`。
