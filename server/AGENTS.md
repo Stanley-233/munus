@@ -16,14 +16,14 @@
 
 ## 账号与会话
 
-账号可独立注册，然后创建会议或凭邀请加入会议。注册和登录返回 `accessToken`、`expiresAt` 和 `user`。受保护的请求带 `Authorization: Bearer <accessToken>`，同一令牌可以在 Scalar 里使用。会话有效期为 12 小时。[认证端点](Munus.Identity/IdentityModule.cs)
+账号可独立注册，然后创建会议或凭邀请加入会议。注册和登录返回 `accessToken`、`expiresAt` 和 `user`。受保护的请求带 `Authorization: Bearer <accessToken>`，同一令牌可以在 Scalar 里使用。会话有效期为 30 天，恢复时自动滑动续期。[认证端点](Munus.Identity/IdentityModule.cs)
 
 | 方法和路径（相对于 `/api/v1`） | 行为 |
 | --- | --- |
 | `POST /auth/register` | 提交 `username`、`password`。成功返回 201，重名返回 409 和 `username_taken`。 |
 | `POST /auth/login` | 用户名和密码验证成功后签发会话。批量注册的账号首次登录返回 409 和 `password_change_required`，再次提交原凭据及 `newPassword` 更换密码后签发会话。 |
 | `GET /auth/me`、`POST /auth/logout` | 查看当前账号，或撤销当前会话。 |
-| `POST /auth/resume` | 桌面窗口刷新时用窗口绑定和 HttpOnly 凭据恢复仍有效的会话，沿用原到期时间。桌面端随后重读所选会议的权限。 |
+| `POST /auth/resume` | 桌面端重启或刷新时用会话绑定和 HttpOnly 凭据恢复仍有效的会话，并自动滑动续期 30 天。客户端随后重读所选会议的权限。 |
 
 ## 集成测试
 

@@ -722,7 +722,7 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     assert.equal((await request(delegate, 'GET', feed)).length, 1)
     await request(admin, 'POST', w + '/messages', msg, 400)
   })
-  await t.test('a reloaded window resumes only its own live session and cannot extend or revive it', async () => {
+  await t.test('a resumed session extends its sliding lifetime while expired or revoked sessions fail', async () => {
     const key = crypto.randomUUID()
     const auth = (path, headers, body) => fetch(url + '/api/v1/auth/' + path, {
       method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
@@ -730,17 +730,26 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     const login = await auth('login', { 'X-Munus-Window': key }, { username: 'alice', password })
     assert.equal(login.status, 200)
     const session = await login.json()
+    assert.ok(Date.parse(session.expiresAt) - Date.now() > 29 * 24 * 60 * 60 * 1000)
     const ticket = login.headers.getSetCookie()[0]
     assert.ok(ticket && /httponly/i.test(ticket) && /samesite=strict/i.test(ticket) && ticket.includes('path=/api/v1/auth/resume'))
     assert.ok(!ticket.includes(key) && !ticket.includes(session.accessToken))
     const headers = { Cookie: ticket.split(';')[0], 'X-Munus-Window': key }
+    const { createHash } = await import('node:crypto')
+    const hashToken = token => createHash('sha256').update(token).digest('hex').toUpperCase()
+    const nearExpiry = Math.floor(Date.now() / 1000) + 60
+    const sqliteRenew = new DatabaseSync(join(dir, 'munus.db'))
+    try {
+      sqliteRenew.prepare('UPDATE Sessions SET ExpiresAt = ? WHERE TokenHash = ?').run(nearExpiry, hashToken(session.accessToken))
+    } finally { sqliteRenew.close() }
     const resume = () => auth('resume', headers)
     const restored = await resume()
     assert.equal(restored.status, 200)
+    assert.ok(restored.headers.getSetCookie().some(cookie => cookie.startsWith(headers.Cookie.split('=')[0] + '=')))
     const recovered = await restored.json()
     assert.equal(recovered.accessToken, session.accessToken)
     assert.equal(recovered.user.id, alice.user.id)
-    assert.equal(Math.floor(Date.parse(recovered.expiresAt) / 1000), Math.floor(Date.parse(session.expiresAt) / 1000))
+    assert.ok(Date.parse(recovered.expiresAt) - Date.now() > 29 * 24 * 60 * 60 * 1000)
     assert.equal((await auth('resume', { 'X-Munus-Window': key })).status, 401)
     assert.equal((await auth('resume', { ...headers, 'X-Munus-Window': crypto.randomUUID() })).status, 401)
     const logout = await auth('logout', { ...headers, Authorization: 'Bearer ' + session.accessToken })
@@ -752,10 +761,9 @@ test('conference workflow through authenticated HTTP endpoints', { timeout: 60_0
     assert.equal(next.status, 200)
     headers.Cookie = next.headers.getSetCookie()[0].split(';')[0]
     const { accessToken } = await next.json()
-    const { createHash } = await import('node:crypto')
     const sqlite = new DatabaseSync(join(dir, 'munus.db'))
     try {
-      sqlite.prepare('UPDATE Sessions SET ExpiresAt = 0 WHERE TokenHash = ?').run(createHash('sha256').update(accessToken).digest('hex').toUpperCase())
+      sqlite.prepare('UPDATE Sessions SET ExpiresAt = 0 WHERE TokenHash = ?').run(hashToken(accessToken))
     } finally { sqlite.close() }
     assert.equal((await resume()).status, 401)
   })

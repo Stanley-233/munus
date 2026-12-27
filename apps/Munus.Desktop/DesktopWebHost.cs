@@ -3,10 +3,12 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.WebSockets;
 using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Net.Http.Headers;
 
 internal static class DesktopWebHost
 {
@@ -70,6 +72,15 @@ internal static class DesktopWebHost
         builder.Configuration.Sources.Clear();
         builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, listenPort));
 
+        var desktopKeysDirectory = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "keys");
+        Directory.CreateDirectory(desktopKeysDirectory);
+        builder.Services.AddDataProtection()
+            .PersistKeysToFileSystem(new DirectoryInfo(desktopKeysDirectory))
+            .SetApplicationName("Munus.Desktop");
+        builder.Services.AddSingleton(sp =>
+            new DesktopSession(settings.Active, sp.GetRequiredService<IDataProtectionProvider>()));
+
         builder.Services.AddHttpClient("Munus.Server", client =>
         {
             client.BaseAddress = settings.Active;
@@ -97,11 +108,13 @@ internal static class DesktopWebHost
         var app = builder.Build();
 
         var dshHost = app.Services.GetRequiredService<DshHostProcess>();
+        var desktopSession = app.Services.GetRequiredService<DesktopSession>();
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
         lifetime.ApplicationStarted.Register(() => dshHost.EnsureStarted());
         lifetime.ApplicationStopping.Register(() => dshHost.Dispose());
         updates.Map(app);
         settings.Map(app);
+        desktopSession.Map(app);
         lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => updates.CheckAsync(automatic: true)));
 
         app.UseWebSockets();
@@ -180,17 +193,49 @@ internal static class DesktopWebHost
     }
 
     private static async Task ForwardMunusApiAsync(
-        HttpContext context, IHttpClientFactory clientFactory)
+        HttpContext context, IHttpClientFactory clientFactory, DesktopSession desktopSession)
     {
         using var client = clientFactory.CreateClient("Munus.Server");
         var relativeTarget = $"{context.Request.Path.Value}{context.Request.QueryString.Value}";
+        var isResume = context.Request.Path.Equals("/api/v1/auth/resume", StringComparison.OrdinalIgnoreCase);
+        var isAuthRoute = context.Request.Path.StartsWithSegments("/api/v1/auth", StringComparison.OrdinalIgnoreCase) ||
+                          context.Request.Path.Equals("/api/v1/invitations/register", StringComparison.OrdinalIgnoreCase);
+        var windowKey = context.Request.Headers["X-Munus-Window"].ToString();
+        Dictionary<string, string>? extraHeaders = null;
+        if (isResume && desktopSession.TryGetResumeCookie(windowKey) is { } resumeCookie)
+        {
+            var existingCookie = context.Request.Headers.Cookie.ToString();
+            var injected = $"{resumeCookie.Name}={resumeCookie.Value}";
+            extraHeaders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                ["Cookie"] = string.IsNullOrEmpty(existingCookie) ? injected : $"{existingCookie}; {injected}",
+            };
+        }
+
         await ForwardHttpExchangeAsync(
             context,
             client,
             new Uri(relativeTarget, UriKind.Relative),
             stripHeaders: null,
-            extraHeaders: null,
-            forceNoStoreCache: false);
+            extraHeaders: extraHeaders,
+            forceNoStoreCache: false,
+            onResponse: isAuthRoute
+                ? response =>
+                {
+                    if (response.Headers.TryGetValues("Set-Cookie", out var setCookies))
+                    {
+                        foreach (var raw in setCookies)
+                        {
+                            desktopSession.CaptureSetCookie(windowKey, raw);
+                        }
+                    }
+                    if (isResume && response.StatusCode == HttpStatusCode.Unauthorized)
+                    {
+                        desktopSession.ClearIfMatches(windowKey);
+                    }
+                }
+                : null,
+            stripWindowSessionCookie: isAuthRoute);
     }
 
     private static async Task ForwardDshBootAsync(
@@ -369,7 +414,9 @@ internal static class DesktopWebHost
         Uri targetUri,
         HashSet<string>? stripHeaders,
         IReadOnlyDictionary<string, string>? extraHeaders,
-        bool forceNoStoreCache)
+        bool forceNoStoreCache,
+        Action<HttpResponseMessage>? onResponse = null,
+        bool stripWindowSessionCookie = false)
     {
         using var upstreamRequest = new HttpRequestMessage(new HttpMethod(context.Request.Method), targetUri);
         var hasBody = context.Request.ContentLength is > 0 ||
@@ -442,11 +489,15 @@ internal static class DesktopWebHost
 
         using (upstreamResponse)
         {
+            onResponse?.Invoke(upstreamResponse);
+
             var statusCode = (int)upstreamResponse.StatusCode;
             context.Response.StatusCode = statusCode;
 
-            CopyResponseHeaders(context.Response, upstreamResponse.Headers, stripSetCookie: stripHeaders is not null);
-            CopyResponseHeaders(context.Response, upstreamResponse.Content.Headers, stripSetCookie: stripHeaders is not null);
+            CopyResponseHeaders(context.Response, upstreamResponse.Headers,
+                stripSetCookie: stripHeaders is not null, stripWindowSessionCookie);
+            CopyResponseHeaders(context.Response, upstreamResponse.Content.Headers,
+                stripSetCookie: stripHeaders is not null, stripWindowSessionCookie);
 
             if (forceNoStoreCache)
             {
@@ -467,7 +518,7 @@ internal static class DesktopWebHost
     }
 
     private static void CopyResponseHeaders(
-        HttpResponse destination, HttpHeaders headers, bool stripSetCookie)
+        HttpResponse destination, HttpHeaders headers, bool stripSetCookie, bool stripWindowSessionCookie = false)
     {
         foreach (var header in headers)
         {
@@ -475,9 +526,24 @@ internal static class DesktopWebHost
             {
                 continue;
             }
-            if (stripSetCookie && header.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
+            if (header.Key.Equals("Set-Cookie", StringComparison.OrdinalIgnoreCase))
             {
-                continue;
+                if (stripSetCookie)
+                {
+                    continue;
+                }
+                if (stripWindowSessionCookie)
+                {
+                    var remaining = header.Value
+                        .Where(raw => !SetCookieHeaderValue.TryParse(raw, out var parsed) ||
+                                      !DesktopSession.IsWindowCookieName(parsed.Name.Value))
+                        .ToArray();
+                    if (remaining.Length > 0)
+                    {
+                        destination.Headers[header.Key] = remaining;
+                    }
+                    continue;
+                }
             }
             destination.Headers[header.Key] = header.Value.ToArray();
         }

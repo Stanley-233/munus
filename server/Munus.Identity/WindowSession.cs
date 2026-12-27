@@ -50,10 +50,18 @@ internal static class WindowSession
 
         var hash = SecretToken.Hash(token);
         var now = clock.GetUtcNow().ToUnixTimeSeconds();
-        var row = await (from s in db.Sessions join u in db.Users on s.UserId equals u.Id
-            where s.TokenHash == hash && s.ExpiresAt > now
-            select new { s.ExpiresAt, User = new AccountResponse(u.Id, u.UserName!, u.IsInstanceAdministrator) }).SingleOrDefaultAsync(ct);
-        if (row == null) { Forget(http); return TypedResults.Unauthorized(); }
-        return TypedResults.Ok(new SessionResponse(token, DateTimeOffset.FromUnixTimeSeconds(row.ExpiresAt), row.User));
+        var renewedAt = clock.GetUtcNow().Add(IdentityModule.SessionLifetime);
+        var renewedUnix = renewedAt.ToUnixTimeSeconds();
+        var updated = await db.Sessions
+            .Where(s => s.TokenHash == hash && s.ExpiresAt > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.ExpiresAt, renewedUnix), ct);
+        if (updated == 0) { Forget(http); return TypedResults.Unauthorized(); }
+        var user = await (from s in db.Sessions join u in db.Users on s.UserId equals u.Id
+            where s.TokenHash == hash
+            select new AccountResponse(u.Id, u.UserName!, u.IsInstanceAdministrator)).SingleOrDefaultAsync(ct);
+        if (user is null) { Forget(http); return TypedResults.Unauthorized(); }
+        var session = new SessionResponse(token, renewedAt, user);
+        Remember(http, session);
+        return TypedResults.Ok(session);
     }
 }

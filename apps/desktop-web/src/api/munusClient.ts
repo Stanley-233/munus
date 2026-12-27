@@ -58,6 +58,7 @@ export function formatApiError(error: unknown, fallbackMessage: string): string 
 }
 
 const windowStorageKey = 'munus.window-session.v1'
+const desktopSessionEndpoint = '/_munus/session'
 interface WindowBinding { key: string; workspaceId?: string }
 
 // Only a window binding is saved locally. The bearer token stays in memory.
@@ -68,23 +69,102 @@ export class MunusClient {
 
   private storage?: Storage
   private binding: WindowBinding | null = null
+  private desktopSessionMode: 'disabled' | 'probe' | 'enabled' = 'disabled'
+  private desktopBindingLoaded = false
+  private desktopSync: Promise<void> = Promise.resolve()
 
   static forWindow(): MunusClient {
     const client = new MunusClient()
+    if (typeof window !== 'undefined' && import.meta.env?.PROD === true) {
+      client.desktopSessionMode = 'probe'
+    }
     try {
-      client.storage = window.sessionStorage
+      client.storage = window.localStorage
       const saved = JSON.parse(client.storage.getItem(windowStorageKey) ?? 'null')
-      if (typeof saved?.key === 'string') client.binding = { key: saved.key, workspaceId: saved.workspaceId }
+      if (typeof saved?.key === 'string') {
+        client.binding = { key: saved.key, workspaceId: saved.workspaceId }
+      } else {
+        const legacy = JSON.parse(window.sessionStorage.getItem(windowStorageKey) ?? 'null')
+        if (typeof legacy?.key === 'string') {
+          client.binding = { key: legacy.key, workspaceId: legacy.workspaceId }
+          client.storage.setItem(windowStorageKey, JSON.stringify(client.binding))
+          window.sessionStorage.removeItem(windowStorageKey)
+        }
+      }
     } catch { /* Windows with restricted storage can still sign in. */ }
     return client
   }
 
-  private saveBinding(binding: WindowBinding | null) {
+  get mayRestoreSession(): boolean {
+    return this.binding !== null || this.desktopSessionMode !== 'disabled'
+  }
+
+  private saveBinding(binding: WindowBinding | null, syncDesktop = true) {
     this.binding = binding
     try {
       if (binding) this.storage?.setItem(windowStorageKey, JSON.stringify(binding))
       else this.storage?.removeItem(windowStorageKey)
     } catch { /* The current page remains usable if storage is unavailable. */ }
+    if (syncDesktop && this.desktopSessionMode !== 'disabled') {
+      this.enqueueDesktopSync(binding)
+    }
+  }
+
+  private enqueueDesktopSync(binding: WindowBinding | null) {
+    this.desktopSync = this.desktopSync.then(async () => {
+      if (this.desktopSessionMode === 'disabled') return
+      try {
+        const response = binding
+          ? await fetch(desktopSessionEndpoint, {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ key: binding.key, workspaceId: binding.workspaceId ?? null }),
+              cache: 'no-store',
+            })
+          : await fetch(desktopSessionEndpoint, { method: 'DELETE', cache: 'no-store' })
+        if (response.status === 404 || response.status === 405) {
+          this.desktopSessionMode = 'disabled'
+        } else if (response.ok) {
+          this.desktopSessionMode = 'enabled'
+        }
+      } catch {
+        // Ignore transient local host sync errors.
+      }
+    })
+  }
+
+  private async loadDesktopBinding(signal: AbortSignal): Promise<void> {
+    if (this.desktopSessionMode === 'disabled') return
+    try {
+      const response = await fetch(desktopSessionEndpoint, {
+        method: 'GET',
+        cache: 'no-store',
+        signal,
+      })
+      if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) {
+        if (response.status === 404 || response.status === 405 || response.ok) {
+          this.desktopSessionMode = 'disabled'
+        }
+        return
+      }
+      this.desktopSessionMode = 'enabled'
+      this.desktopBindingLoaded = true
+      const saved = (await response.json()) as { key?: unknown; workspaceId?: unknown }
+      if (signal.aborted || this.accessToken) return
+      if (typeof saved.key === 'string' && saved.key) {
+        this.saveBinding(
+          {
+            key: saved.key,
+            workspaceId: typeof saved.workspaceId === 'string' && saved.workspaceId ? saved.workspaceId : undefined,
+          },
+          false,
+        )
+      } else {
+        this.saveBinding(null, false)
+      }
+    } catch {
+      // Fall back to browser storage when desktop session host is unavailable.
+    }
   }
 
   get preferredWorkspaceId() { return this.binding?.workspaceId }
@@ -94,8 +174,13 @@ export class MunusClient {
   }
 
   async resumeSession(signal: AbortSignal): Promise<SessionResponse | null> {
+    if (this.accessToken) return null
+    if (!this.desktopBindingLoaded && this.desktopSessionMode !== 'disabled') {
+      await this.loadDesktopBinding(signal)
+      if (signal.aborted || this.accessToken) return null
+    }
     const key = this.binding?.key
-    if (!key || this.accessToken) return null
+    if (!key) return null
     try {
       const session = await this.requestJson<SessionResponse>('/api/v1/auth/resume', {
         method: 'POST', authenticated: false, windowKey: key, signal,
@@ -110,7 +195,7 @@ export class MunusClient {
   }
 
   private async startSession<T>(url: string, body: unknown): Promise<T> {
-    const key = this.storage ? crypto.randomUUID() : undefined
+    const key = this.storage || this.desktopSessionMode !== 'disabled' ? crypto.randomUUID() : undefined
     const result = await this.requestJson<T>(url, { method: 'POST', authenticated: false, windowKey: key, body })
     if (key) this.saveBinding({ key })
     return result

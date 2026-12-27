@@ -26,6 +26,7 @@ public static class IdentityModule
     public const string InstanceAdministrator = "instance-administrator";
     public const string CredentialRequests = "credential-requests";
     public const string SessionScheme = "Bearer";
+    internal static readonly TimeSpan SessionLifetime = TimeSpan.FromDays(30);
 
     public static void AddMunusIdentity(this IServiceCollection services)
     {
@@ -128,7 +129,7 @@ public static class IdentityModule
         PlatformDb db, Account account, TimeProvider clock, HttpContext http, CancellationToken cancellationToken)
     {
         var token = SecretToken.Create();
-        var expiresAt = clock.GetUtcNow().AddHours(12);
+        var expiresAt = clock.GetUtcNow().Add(SessionLifetime);
         db.Sessions.Add(new Session(SecretToken.Hash(token), account.Id, expiresAt.ToUnixTimeSeconds()));
         if (account.IsInstanceAdministrator)
             db.InstanceEvents.Add(new(0, account.Id, "administrator.login", account.UserName!,

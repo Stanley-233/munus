@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Munus.Authorization;
@@ -22,9 +23,14 @@ builder.Services.AddConferenceRounds();
 using var startupLogs = LoggerFactory.Create(logging => logging.AddSimpleConsole());
 var plugins = PluginLoader.Load(builder.Services, startupLogs.CreateLogger("Munus.Plugins"));
 
-var dataDirectory = builder.Configuration["Munus:DataDirectory"] ??
-    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "Server");
-var databasePath = Path.Combine(Path.GetFullPath(dataDirectory), "munus.db");
+var dataDirectory = Path.GetFullPath(builder.Configuration["Munus:DataDirectory"] ??
+    Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "Server"));
+var keysDirectory = Path.Combine(dataDirectory, "keys");
+Directory.CreateDirectory(keysDirectory);
+builder.Services.AddDataProtection()
+    .PersistKeysToFileSystem(new DirectoryInfo(keysDirectory))
+    .SetApplicationName("Munus.Server");
+var databasePath = Path.Combine(dataDirectory, "munus.db");
 var connectionString = new SqliteConnectionStringBuilder
 {
     DataSource = databasePath,
