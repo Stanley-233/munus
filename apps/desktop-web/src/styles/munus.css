@@ -73,6 +73,30 @@ body {
   background: var(--munus-bg-base);
 }
 
+.munus-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--munus-bg-base);
+}
+
+.munus-chat-pane {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  display: flex;
+}
+
+.munus-chat-pane[hidden] {
+  display: none !important;
+}
+
 .munus-account-dialog {
   width: min(392px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
@@ -174,9 +198,28 @@ body {
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-.munus-account-menu-anchor { width: 100%; min-width: 0; }
-.munus-account-chevron { margin-inline-start: auto; color: var(--munus-text-secondary); }
-.munus-account-action[aria-expanded='true'] { background-color: var(--dsw-alias-interactive-bg-hover); }
+.munus-sidebar-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 0 10px;
+  border-top: 1px solid var(--munus-border);
+}
+
+.munus-popover-anchor {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+}
+
+.munus-account-chevron {
+  margin-inline-start: auto;
+  color: var(--munus-text-secondary);
+}
+
+.munus-account-action[aria-expanded='true'] {
+  background-color: var(--munus-bg-hover);
+}
 
 .munus-account-action {
   display: flex;
@@ -184,15 +227,13 @@ body {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  height: 32px;
-  gap: 8px;
-  padding: 6px calc(var(--dsh-sidebar-row-padding) - var(--dsh-sidebar-paint-inset));
+  height: 34px;
+  gap: 10px;
+  padding: 0 10px;
   border: 0;
-  border-inline: var(--dsh-sidebar-paint-inset) solid transparent;
-  border-radius: var(--dsw-radius-md);
+  border-radius: 7px;
   background: transparent;
-  background-clip: padding-box;
-  color: var(--dsw-alias-label-primary);
+  color: var(--munus-text-primary);
   font: inherit;
   font-size: 14px;
   line-height: 20px;
@@ -201,12 +242,12 @@ body {
 }
 
 .munus-account-action[data-collapsed='true'] {
-  width: 36px;
+  width: 38px;
   height: 36px;
   justify-content: center;
   gap: 0;
   padding: 0;
-  border-inline: 0;
+  margin-inline: auto;
 }
 
 .munus-account-action svg {
@@ -219,9 +260,84 @@ body {
   overflow: hidden;
 }
 
+.munus-icon-badge-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.munus-update-dot {
+  position: absolute;
+  inset: -2px -3px auto auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--munus-accent);
+}
+
+.munus-popover-menu {
+  position: absolute;
+  inset: auto auto calc(100% + 6px) 0;
+  z-index: 60;
+  min-width: 212px;
+  max-width: min(280px, calc(100vw - 24px));
+  padding: 5px;
+  border: 1px solid var(--munus-border);
+  border-radius: 10px;
+  background: var(--munus-bg-layer);
+  color: var(--munus-text-primary);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.munus-popover-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 34px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--munus-text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+
+.munus-popover-item svg {
+  flex: none;
+  color: var(--munus-text-secondary);
+}
+
+.munus-popover-item span {
+  overflow-wrap: anywhere;
+}
+
+.munus-popover-item:hover:not(:disabled) {
+  background: var(--munus-bg-hover);
+}
+
+.munus-popover-item:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.munus-popover-separator {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--munus-border);
+}
+
 @media (hover: hover) {
   .munus-account-action:hover {
-    background-color: var(--dsw-alias-interactive-bg-hover);
+    background-color: var(--munus-bg-hover);
   }
 }
 
@@ -352,8 +468,8 @@ body {
   font-family: var(--munus-font-code);
 }
 
-/* Munus owns these surfaces, including dialogs rendered outside the workbench. */
-:is(.meeting-app, .meeting-dialog) select:where(:not([multiple], [size])) {
+/* Munus owns these surfaces, including dialogs and the main shell sidebar. */
+:is(.meeting-app, .munus-sidebar, .munus-mobile-bar, .meeting-dialog) select:where(:not([multiple], [size])) {
   & option { background: var(--munus-bg-base); color: var(--munus-text-primary); }
 
   @supports (appearance: base-select) {

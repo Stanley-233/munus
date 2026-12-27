@@ -7,34 +7,42 @@ interface Settings {
   managed: boolean
 }
 
+interface ServerSettingsProps {
+  onClose: () => void
+}
+
 const endpoint = '/_munus/server'
 
-export default function ServerSettings() {
+export default function ServerSettings({ onClose }: ServerSettingsProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [settings, setSettings] = useState<Settings>()
   const [url, setUrl] = useState('')
-  const [message, setMessage] = useState('')
+  const [message, setMessage] = useState('正在读取设置…')
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
-    async function open() {
-      if (dialog.current?.open) return
-      dialog.current?.showModal()
-      setMessage('正在读取设置…')
-      setSettings(undefined)
+    const element = dialog.current
+    element?.showModal()
+
+    const controller = new AbortController()
+    void (async () => {
       try {
-        const response = await fetch(endpoint)
+        const response = await fetch(endpoint, { signal: controller.signal, cache: 'no-store' })
         if (!response.ok) throw new Error()
         const current: Settings = await response.json()
+        if (controller.signal.aborted) return
         setSettings(current)
         setUrl(current.saved)
         setMessage('')
       } catch {
-        setMessage('无法读取服务器设置，请重新打开窗口。')
+        if (!controller.signal.aborted) setMessage('无法读取服务器设置，请重新打开窗口。')
       }
+    })()
+
+    return () => {
+      controller.abort()
+      element?.close()
     }
-    window.addEventListener('munus:server-settings', open)
-    return () => window.removeEventListener('munus:server-settings', open)
   }, [])
 
   function edit(value: string) {
@@ -69,11 +77,11 @@ export default function ServerSettings() {
   }
 
   return (
-    <dialog ref={dialog} className="munus-account-dialog" aria-labelledby="server-title">
+    <dialog ref={dialog} className="munus-account-dialog" aria-labelledby="server-title" onCancel={onClose}>
       <section className="munus-auth-panel">
         <header className="munus-auth-header">
           <h2 id="server-title" className="munus-auth-title">会议服务器设置</h2>
-          <button type="button" className="munus-icon-btn" aria-label="关闭" onClick={() => dialog.current?.close()}>×</button>
+          <button type="button" className="munus-icon-btn" aria-label="关闭" onClick={onClose}>×</button>
         </header>
         {settings && <>
           <label className="munus-field">
@@ -87,11 +95,11 @@ export default function ServerSettings() {
               '仅连接你信任的服务器。修改后需重启并重新登录，本地助手不受影响。'}
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            {!settings.managed && <button className="munus-link-inline" disabled={busy}
+            {!settings.managed && <button type="button" className="munus-link-inline" disabled={busy}
               onClick={() => edit(settings.defaultUrl)}>恢复默认</button>}
-            <button className="munus-btn munus-btn-secondary" style={{ marginLeft: 'auto' }}
+            <button type="button" className="munus-btn munus-btn-secondary" style={{ marginLeft: 'auto' }}
               disabled={busy || !url.trim()} onClick={() => void submit(true)}>测试连接</button>
-            {!settings.managed && <button className="munus-btn munus-btn-primary"
+            {!settings.managed && <button type="button" className="munus-btn munus-btn-primary"
               disabled={busy || !url.trim() || url === settings.saved} onClick={() => void submit(false)}>保存</button>}
           </div>
         </>}

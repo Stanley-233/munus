@@ -8,11 +8,15 @@ import type {
   WorkspaceResponse,
 } from './api/types.ts'
 import { AuthScreen } from './components/AuthScreen.tsx'
+import ServerSettings from './components/ServerSettings.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
 import { ConferenceInbox } from './components/conference/ConferenceInbox.tsx'
 import { AttachmentsEnabled } from './components/conference/data.ts'
-import { accountEvent, conferenceEvent, getMeetingLayout, logoutEvent, publishConference, showMeetingContent } from './dsh/conferenceBridge.ts'
+import { publishConference } from './dsh/conferenceBridge.ts'
 import { bindInstructionTools } from './dsh/instructionTools.ts'
+
+const MAX_TIMEOUT_MS = 2_000_000_000
+const INITIAL_RESTORE_TIMEOUT_MS = 5000
 
 function readInviteTokenFromLocation(): string {
   const params = new URLSearchParams(window.location.search)
@@ -30,12 +34,28 @@ function clearInviteQueryParam(): void {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-type Surface = 'chat' | 'conference'
-function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface: (next: Surface) => void }) {
+export type Surface = 'chat' | 'conference'
+
+export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean }) {
   const client = useMemo(() => MunusClient.forWindow(), [])
   const [pendingInviteToken, setPendingInviteToken] = useState<string>(() => readInviteTokenFromLocation())
-  const [requestedConference, setRequestedConference] = useState(() => new URLSearchParams(window.location.search).get('view') === 'conference')
-  const [authOpen, setAuthOpen] = useState(() => Boolean(pendingInviteToken) || requestedConference)
+  const [requestedConference, setRequestedConference] = useState(
+    () => new URLSearchParams(window.location.search).get('view') === 'conference',
+  )
+  const mayRestoreOnStartup = client.mayRestoreSession
+  const [restoring, setRestoring] = useState(() => mayRestoreOnStartup)
+  const [surface, setSurfaceState] = useState<Surface>(() =>
+    mayRestoreOnStartup || !dshEnabled ? 'conference' : 'chat',
+  )
+  const [chatMounted, setChatMounted] = useState(() => dshEnabled && !mayRestoreOnStartup)
+  const userSelectedSurface = useRef(false)
+  const surfaceRef = useRef<Surface>(surface)
+  useEffect(() => {
+    surfaceRef.current = surface
+  }, [surface])
+
+  const [authOpen, setAuthOpen] = useState(() => !mayRestoreOnStartup && (Boolean(pendingInviteToken) || requestedConference))
+  const [serverSettingsOpen, setServerSettingsOpen] = useState(false)
   const [expiresAt, setExpiresAt] = useState<string | null>(null)
   const accessRequest = useRef(0)
 
@@ -48,13 +68,21 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
   const [sessionNotice, setSessionNotice] = useState<string | null>(null)
   const [workspaceBanner, setWorkspaceBanner] = useState<string | null>(null)
 
+  const selectSurface = useCallback(
+    (next: Surface, fromUser = true) => {
+      if (fromUser) userSelectedSurface.current = true
+      const resolved: Surface = next === 'chat' && !dshEnabled ? 'conference' : next
+      setSurfaceState(resolved)
+      if (resolved === 'chat' && dshEnabled) setChatMounted(true)
+    },
+    [dshEnabled],
+  )
+
   const clearAuthenticatedState = useCallback(
     (notice: string | null) => {
+      const wasInConference = surfaceRef.current === 'conference'
       client.setSession(null)
       accessRequest.current++
-      setAuthOpen(false)
-      if (getMeetingLayout().content) showMeetingContent(false)
-      setSurface('chat')
       setExpiresAt(null)
       setUser(null)
       setWorkspaces([])
@@ -63,22 +91,39 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
       setAccessLoading(false)
       setWorkspaceBanner(null)
       setSessionNotice(notice)
+      setAuthOpen(Boolean(notice) && (wasInConference || !dshEnabled))
+      if (dshEnabled) {
+        setSurfaceState('chat')
+        setChatMounted(true)
+      } else {
+        setSurfaceState('conference')
+      }
     },
-    [client, setSurface],
+    [client, dshEnabled],
   )
 
   useEffect(() => {
     clearInviteQueryParam()
-    const login = () => setAuthOpen(true)
-    window.addEventListener(accountEvent, login)
-    return () => window.removeEventListener(accountEvent, login)
   }, [])
 
+  // Session lifetimes can exceed 24.85 days (32-bit signed setTimeout limit), so chunk waits.
   useEffect(() => {
     if (!expiresAt) return
-    const timer = window.setTimeout(() => clearAuthenticatedState('登录已过期，请重新登录。'),
-      Math.max(0, Date.parse(expiresAt) - Date.now()))
-    return () => window.clearTimeout(timer)
+    const targetMs = Date.parse(expiresAt)
+    if (Number.isNaN(targetMs)) return
+    let timer: number | undefined
+    const schedule = () => {
+      const remaining = targetMs - Date.now()
+      if (remaining <= 0) {
+        clearAuthenticatedState('登录已过期，请重新登录。')
+        return
+      }
+      timer = window.setTimeout(schedule, Math.min(remaining, MAX_TIMEOUT_MS))
+    }
+    schedule()
+    return () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+    }
   }, [expiresAt, clearAuthenticatedState])
 
   const workspace = workspaces.find(ws => ws.id === activeWorkspaceId)
@@ -143,7 +188,7 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
   )
 
   const handleAuthenticated = useCallback(
-    async (session: SessionResponse, source: 'login' | 'register' | 'resume') => {
+    async (session: SessionResponse, source: 'login' | 'register' | 'resume', options?: { initial?: boolean }) => {
       client.setSession(session.accessToken)
       setSessionNotice(null)
       setWorkspaceBanner(null)
@@ -153,42 +198,81 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
       setUser(session.user)
       setExpiresAt(session.expiresAt)
       setAuthOpen(false)
-      if (pendingInviteToken || requestedConference || source === 'register') setSurface('conference')
+      setRestoring(false)
+
+      const shouldEnterConference =
+        source === 'login' ||
+        source === 'register' ||
+        Boolean(pendingInviteToken) ||
+        requestedConference ||
+        (source === 'resume' && options?.initial && !userSelectedSurface.current)
+      if (shouldEnterConference) {
+        setSurfaceState('conference')
+      }
       setRequestedConference(false)
+
       const loading = loadWorkspaceContext(client.preferredWorkspaceId)
       const request = accessRequest.current
-      try { await loading } catch (err) {
+      try {
+        await loading
+      } catch (err) {
         if (request === accessRequest.current) setWorkspaceBanner(formatApiError(err, '读取会议列表失败。'))
       }
     },
-    [client, loadWorkspaceContext, pendingInviteToken, requestedConference, setSurface],
+    [client, loadWorkspaceContext, pendingInviteToken, requestedConference],
   )
 
-  const applyRestoredSession = useEffectEvent((session: SessionResponse) => handleAuthenticated(session, 'resume'))
+  const applyRestoredSession = useEffectEvent((session: SessionResponse, initial: boolean) =>
+    handleAuthenticated(session, 'resume', { initial }),
+  )
+  const finishInitialRestoreWithoutSession = useEffectEvent(() => {
+    setRestoring(false)
+    if (!userSelectedSurface.current && dshEnabled) {
+      setSurfaceState('chat')
+      setChatMounted(true)
+    }
+    if (pendingInviteToken || requestedConference) {
+      setAuthOpen(true)
+    }
+  })
+
   useEffect(() => {
     const controller = new AbortController()
     let pending = false
-    const restore = async () => {
+    const restore = async (initial: boolean) => {
       if (pending || client.hasSession()) return
       pending = true
+      let restored = false
+      const signal = initial
+        ? AbortSignal.any([controller.signal, AbortSignal.timeout(INITIAL_RESTORE_TIMEOUT_MS)])
+        : controller.signal
       try {
-        const session = await client.resumeSession(controller.signal)
-        if (session && !controller.signal.aborted) await applyRestoredSession(session)
+        const session = await client.resumeSession(signal)
+        if (session && !controller.signal.aborted) {
+          restored = true
+          await applyRestoredSession(session, initial)
+        }
       } catch {
-        // Keep the window binding when the conference server is temporarily unavailable.
-      } finally { pending = false }
+        // Keep the saved binding when the conference server is temporarily unavailable.
+      } finally {
+        pending = false
+        if (initial && !restored && !controller.signal.aborted && !client.hasSession()) {
+          finishInitialRestoreWithoutSession()
+        }
+      }
     }
-    void restore()
-    window.addEventListener('online', restore)
-    window.addEventListener('focus', restore)
-    window.addEventListener(accountEvent, restore)
+    if (mayRestoreOnStartup) {
+      void restore(true)
+    }
+    const retryRestore = () => { void restore(false) }
+    window.addEventListener('online', retryRestore)
+    window.addEventListener('focus', retryRestore)
     return () => {
       controller.abort()
-      window.removeEventListener('online', restore)
-      window.removeEventListener('focus', restore)
-      window.removeEventListener(accountEvent, restore)
+      window.removeEventListener('online', retryRestore)
+      window.removeEventListener('focus', retryRestore)
     }
-  }, [client])
+  }, [client, mayRestoreOnStartup])
 
   const handleWorkspaceJoined = useCallback(
     async (workspace: JoinedWorkspaceResponse) => {
@@ -226,69 +310,66 @@ function OnlineWorkspace({ surface, setSurface }: { surface: Surface; setSurface
     [activeWorkspaceId, loadWorkspaceContext],
   )
 
-  useEffect(() => {
-    if (!user) return
-    const meeting = () => {
-      setSurface('conference')
-      void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。')))
-    }
-    const logout = () => {
-      const revoke = client.logout()
-      clearAuthenticatedState(null)
-      requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button.munus-account-action')?.focus())
-      void revoke.catch(() => { /* The local session is already closed. */ })
-    }
-    window.addEventListener(logoutEvent, logout)
-    window.addEventListener(conferenceEvent, meeting)
-    return () => {
-      window.removeEventListener(logoutEvent, logout)
-      window.removeEventListener(conferenceEvent, meeting)
-    }
-  }, [user, setSurface, handleRefreshWorkspaces, client, clearAuthenticatedState])
+  const handleLogout = useCallback(() => {
+    const revoke = client.logout()
+    clearAuthenticatedState(null)
+    void revoke.catch(() => { /* The local session is already closed. */ })
+  }, [client, clearAuthenticatedState])
 
-  const back = (label: string) => {
-    setSurface('chat')
-    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)?.focus())
-  }
-  if (!user) {
-    if (!authOpen) return null
-    return (
-      <AuthScreen
-        onClose={() => { setRequestedConference(false); setAuthOpen(false) }}
+  const inboxWorkspace = user && activeAccess ? activeWorkspaceId : null
+
+  return (
+    <AttachmentsEnabled value={!!activeAccess?.enabledPlugins?.includes('attachments')}>
+      <ConferenceInbox
         client={client}
-        sessionNotice={sessionNotice}
-        pendingInviteToken={pendingInviteToken}
-        onDismissPendingInvite={() => setPendingInviteToken('')}
-        onAuthenticated={handleAuthenticated}
-      />
-    )
-  }
-  const inboxWorkspace = activeAccess ? activeWorkspaceId : null
-  return <AttachmentsEnabled value={!!activeAccess?.enabledPlugins?.includes('attachments')}>
-    <ConferenceInbox key={user.id + '/' + inboxWorkspace} client={client} userId={user.id} workspaceId={inboxWorkspace}
-      onForbidden={() => { setAccessRecord(null); void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。'))) }}>
-      {surface === 'conference' && <WorkbenchShell
-        onClose={() => {
-          if (getMeetingLayout().content) showMeetingContent(false)
-          back('会议工作台')
+        userId={user?.id ?? null}
+        workspaceId={inboxWorkspace}
+        onForbidden={() => {
+          setAccessRecord(null)
+          void handleRefreshWorkspaces().catch(err => setWorkspaceBanner(formatApiError(err, '刷新会议列表失败。')))
         }}
-        client={client}
-        user={user}
-        workspaces={workspaces}
-        activeWorkspaceId={activeWorkspaceId}
-        activeAccess={activeAccess}
-        accessLoading={accessLoading}
-        workspaceBanner={workspaceBanner}
-        pendingInviteToken={pendingInviteToken}
-        onDismissBanner={() => setWorkspaceBanner(null)}
-        onClearPendingInvite={() => setPendingInviteToken('')}
-        onSelectWorkspace={handleSelectWorkspace}
-        onRefreshWorkspaces={handleRefreshWorkspaces}
-        onWorkspaceJoined={handleWorkspaceJoined}
-        onRefreshAccess={handleRefreshWorkspaces}
-      />}
-    </ConferenceInbox>
-  </AttachmentsEnabled>
+      >
+        <WorkbenchShell
+          dshEnabled={dshEnabled}
+          surface={surface}
+          onSelectSurface={next => selectSurface(next, true)}
+          chatMounted={chatMounted}
+          restoring={restoring}
+          client={client}
+          user={user}
+          workspaces={workspaces}
+          activeWorkspaceId={activeWorkspaceId}
+          activeAccess={activeAccess}
+          accessLoading={accessLoading}
+          workspaceBanner={workspaceBanner}
+          pendingInviteToken={pendingInviteToken}
+          onOpenAuth={() => setAuthOpen(true)}
+          onLogout={handleLogout}
+          onOpenServerSettings={import.meta.env.PROD ? () => setServerSettingsOpen(true) : undefined}
+          onDismissBanner={() => setWorkspaceBanner(null)}
+          onClearPendingInvite={() => setPendingInviteToken('')}
+          onSelectWorkspace={handleSelectWorkspace}
+          onRefreshWorkspaces={handleRefreshWorkspaces}
+          onWorkspaceJoined={handleWorkspaceJoined}
+          onRefreshAccess={handleRefreshWorkspaces}
+        />
+        {!user && authOpen && (
+          <AuthScreen
+            onClose={() => {
+              setRequestedConference(false)
+              setAuthOpen(false)
+            }}
+            client={client}
+            sessionNotice={sessionNotice}
+            pendingInviteToken={pendingInviteToken}
+            onDismissPendingInvite={() => setPendingInviteToken('')}
+            onAuthenticated={handleAuthenticated}
+          />
+        )}
+        {import.meta.env.PROD && serverSettingsOpen && (
+          <ServerSettings onClose={() => setServerSettingsOpen(false)} />
+        )}
+      </ConferenceInbox>
+    </AttachmentsEnabled>
+  )
 }
-
-export default OnlineWorkspace
