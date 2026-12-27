@@ -1,13 +1,15 @@
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 import {
-  ArrowRight, ChevronsUpDown, ClipboardCheck, ClipboardList, FileClock, Globe2,
-  Files, Tags, LayoutDashboard, LogIn, Mail, MailPlus, Menu, MessageSquare,
+  ArrowRight, Blocks, ChevronsUpDown, ClipboardCheck, ClipboardList, Compass, FileClock, Gavel, Globe2,
+  Files, Landmark, Map as MapIcon, ScrollText, Shield, Tags, LayoutDashboard, LogIn, Mail, MailPlus, Menu, MessageSquare,
   PanelLeftClose, PanelLeftOpen, Plus, Clock, Ticket, Timer, UsersRound,
   FilePenLine, X, type LucideIcon,
 } from 'lucide-react'
+import { fetchDesktopPlugins, type DesktopPluginNavItem, type DesktopPluginsResponse } from '../api/desktopPlugins.ts'
 import type { MunusClient } from '../api/munusClient.ts'
 import type { AccountResponse, JoinedWorkspaceResponse, WorkspaceAccessResponse, WorkspaceResponse } from '../api/types.ts'
 import { ConferenceManagement, type ManagementTab } from './ConferenceManagement.tsx'
+import { PluginFrame } from './PluginFrame.tsx'
 import { ShellFooter } from './ShellFooter.tsx'
 import { AcceptInvitationModal, CreateWorkspaceModal } from './WorkspaceModals.tsx'
 import { InstructionTemplates, MessageTags, MessageTemplates } from './conference/ConferenceDesign.tsx'
@@ -29,8 +31,8 @@ const DshWorkbenchHost = lazy(() =>
 
 export interface WorkbenchShellProps {
   dshEnabled: boolean
-  surface: 'conference' | 'chat'
-  onSelectSurface: (next: 'conference' | 'chat') => void
+  surface: 'conference' | 'chat' | 'plugin'
+  onSelectSurface: (next: 'conference' | 'chat' | 'plugin') => void
   chatMounted: boolean
   restoring: boolean
   client: MunusClient
@@ -44,6 +46,7 @@ export interface WorkbenchShellProps {
   onOpenAuth: () => void
   onLogout: () => void
   onOpenServerSettings?: () => void
+  onOpenDesktopPlugins?: () => void
   onDismissBanner: () => void
   onClearPendingInvite: () => void
   onSelectWorkspace: (workspaceId: string) => Promise<void>
@@ -69,15 +72,50 @@ const navigation: { page: Page; label: string; icon: LucideIcon; section: string
   { page: 'audit', label: '操作日志', icon: FileClock, section: '会务' },
 ]
 
+const pluginIconMap: Record<string, LucideIcon> = {
+  landmark: Landmark,
+  map: MapIcon,
+  scroll: ScrollText,
+  gavel: Gavel,
+  shield: Shield,
+  compass: Compass,
+  blocks: Blocks,
+}
+
 export function WorkbenchShell(props: WorkbenchShellProps) {
   const { dshEnabled, surface, chatMounted, restoring, workspaces, activeWorkspaceId, activeAccess, user, client } = props
   const workspace = user ? workspaces.find(w => w.id === activeWorkspaceId) : undefined
   const { unread } = useInbox()
   const messageLabel = unread ? `会议消息（${unread} 条未读）` : '会议消息'
   const [selected, setSelected] = useState<Page>('overview')
+  const [desktopPlugins, setDesktopPlugins] = useState<DesktopPluginsResponse>({
+    plugins: [],
+    userPluginsDirectory: '',
+    displayOrigin: '',
+  })
+  const [activePluginKey, setActivePluginKey] = useState<string | null>(null)
+  const [mountedPluginKeys, setMountedPluginKeys] = useState<string[]>([])
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   const [modal, setModal] = useState<'create' | 'join' | null>(null)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void fetchDesktopPlugins(controller.signal).then(data => {
+      if (!controller.signal.aborted) setDesktopPlugins(data)
+    })
+    return () => controller.abort()
+  }, [])
+
+  const pluginNavItems = useMemo<DesktopPluginNavItem[]>(
+    () => desktopPlugins.plugins.flatMap(plugin =>
+      plugin.workbench.map(entry => ({
+        key: `${plugin.id}/${entry.id}`,
+        plugin,
+        entry,
+      }))),
+    [desktopPlugins.plugins],
+  )
 
   const permitted = (key: string) => !!activeAccess?.permissionKeys.includes(key)
   const manage = !!(activeAccess?.isOwner || activeAccess?.isPermissionAdministrator)
@@ -119,6 +157,13 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
     setMobileNavOpen(false)
   }
 
+  const visitPlugin = (key: string) => {
+    setActivePluginKey(key)
+    setMountedPluginKeys(prev => (prev.includes(key) ? prev : [...prev, key]))
+    props.onSelectSurface('plugin')
+    setMobileNavOpen(false)
+  }
+
   const closeInvite = () => {
     setModal(null)
     props.onClearPendingInvite()
@@ -141,13 +186,16 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
     </label>
   )
 
+  const activePluginItem = pluginNavItems.find(item => item.key === activePluginKey)
   const activeNavLabel = surface === 'chat'
     ? 'AI 对话'
-    : !user
-      ? '会议工作台'
-      : !workspace
-        ? '我的会议'
-        : navigation.find(n => n.page === page)?.label ?? '会议概览'
+    : surface === 'plugin'
+      ? activePluginItem?.entry.label ?? '桌面插件'
+      : !user
+        ? '会议工作台'
+        : !workspace
+          ? '我的会议'
+          : navigation.find(n => n.page === page)?.label ?? '会议概览'
 
   return (
     <main className="munus-shell" data-testid="munus-workbench-shell">
@@ -244,6 +292,28 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
               <MessageSquare />
               {!railCollapsed && <span>AI 对话</span>}
             </button>
+          )}
+
+          {pluginNavItems.length > 0 && (
+            <section aria-label="桌面插件">
+              {!railCollapsed && <h2>桌面插件</h2>}
+              {pluginNavItems.map(item => {
+                const Icon = (item.entry.icon && pluginIconMap[item.entry.icon]) || Blocks
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    title={item.entry.label}
+                    aria-label={item.entry.label}
+                    aria-current={surface === 'plugin' && activePluginKey === item.key ? 'page' : undefined}
+                    onClick={() => visitPlugin(item.key)}
+                  >
+                    <Icon />
+                    {!railCollapsed && <span>{item.entry.label}</span>}
+                  </button>
+                )
+              })}
+            </section>
           )}
 
           {!user && (
@@ -358,6 +428,12 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
                 props.onOpenServerSettings?.()
               }
             : undefined}
+          onOpenDesktopPlugins={props.onOpenDesktopPlugins
+            ? () => {
+                setMobileNavOpen(false)
+                props.onOpenDesktopPlugins?.()
+              }
+            : undefined}
         />
       </aside>
 
@@ -466,6 +542,28 @@ export function WorkbenchShell(props: WorkbenchShellProps) {
             </Suspense>
           </div>
         )}
+
+        {mountedPluginKeys.map(key => {
+          const item = pluginNavItems.find(candidate => candidate.key === key)
+          if (!item) return null
+          return (
+            <div
+              key={item.key}
+              className="munus-plugin-pane"
+              hidden={surface !== 'plugin' || activePluginKey !== item.key}
+            >
+              <PluginFrame
+                plugin={item.plugin}
+                entry={item.entry}
+                displayOrigin={desktopPlugins.displayOrigin}
+                client={client}
+                user={user}
+                workspace={workspace}
+                access={activeAccess}
+              />
+            </div>
+          )
+        })}
       </div>
 
       {user && activeModal === 'create' && (

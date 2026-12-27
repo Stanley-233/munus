@@ -388,7 +388,17 @@ function munusDshBridgePlugin(): Plugin {
   }
 }
 
+function parseDesktopHostUrl(): string {
+  const raw = (process.env.MUNUS_DESKTOP_HOST_URL ?? 'http://127.0.0.1:5174').trim()
+  const parsed = new URL(raw)
+  if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || parsed.username || parsed.password) {
+    throw new Error(`Invalid MUNUS_DESKTOP_HOST_URL: ${raw}`)
+  }
+  return parsed.origin
+}
+
 const munusServerUrl = parseMunusServerUrl()
+const desktopHostUrl = parseDesktopHostUrl()
 
 export default defineConfig({
   plugins: [react(), munusDshBridgePlugin()],
@@ -412,6 +422,9 @@ export default defineConfig({
     proxy: {
       '/api/health': munusServerUrl,
       '/api/v1': munusServerUrl,
+      '/_munus/desktop-plugins': { target: desktopHostUrl, changeOrigin: true },
+      '/_munus/plugins': { target: desktopHostUrl, changeOrigin: true },
+      '/_munus/display': { target: desktopHostUrl, changeOrigin: true },
     },
   },
 })

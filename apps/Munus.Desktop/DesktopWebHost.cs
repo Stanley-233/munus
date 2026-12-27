@@ -6,8 +6,10 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 
 internal static class DesktopWebHost
@@ -51,7 +53,7 @@ internal static class DesktopWebHost
         "Sec-Fetch-Site",
     };
 
-    internal static WebApplication Create(DesktopUpdates updates)
+    internal static async Task<RunningDesktopHost> StartAsync(DesktopUpdates updates, CancellationToken ct = default)
     {
         var webRoot = Path.Combine(AppContext.BaseDirectory, "wwwroot");
         var indexPath = Path.Combine(webRoot, "index.html");
@@ -61,7 +63,8 @@ internal static class DesktopWebHost
         }
 
         var settings = new ServerSettings(DefaultMunusServerUrl);
-        var listenPort = ResolveListenPort();
+        var listenPort = DesktopPluginHost.ResolvePort("MUNUS_DESKTOP_WEB_PORT", 0);
+        var displayPort = DesktopPluginHost.ResolvePort("MUNUS_DESKTOP_DISPLAY_PORT", 0);
 
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
         {
@@ -70,10 +73,23 @@ internal static class DesktopWebHost
         });
 
         builder.Configuration.Sources.Clear();
-        builder.WebHost.ConfigureKestrel(options => options.Listen(IPAddress.Loopback, listenPort));
+        ListenOptions? mainListen = null;
+        ListenOptions? displayListen = null;
+        builder.WebHost.ConfigureKestrel(options =>
+        {
+            options.Listen(IPAddress.Loopback, listenPort, opts => mainListen = opts);
+            options.Listen(IPAddress.Loopback, displayPort, opts => displayListen = opts);
+        });
 
-        var desktopKeysDirectory = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Munus", "keys");
+        using var startupLogs = LoggerFactory.Create(logging => logging.AddSimpleConsole());
+        var pluginRegistry = DesktopPluginLoader.Load(builder.Services, startupLogs.CreateLogger("Munus.DesktopPlugins"));
+        var displayManager = new DesktopDisplayManager();
+        var installer = new DesktopPluginInstaller(DesktopPluginLoader.ResolveDataRoot());
+        builder.Services.AddSingleton(displayManager);
+        builder.Services.AddSingleton(installer);
+        builder.Services.AddSingleton<DesktopRestartAction>();
+
+        var desktopKeysDirectory = Path.Combine(DesktopPluginLoader.ResolveDataRoot(), "keys");
         Directory.CreateDirectory(desktopKeysDirectory);
         builder.Services.AddDataProtection()
             .PersistKeysToFileSystem(new DirectoryInfo(desktopKeysDirectory))
@@ -106,15 +122,20 @@ internal static class DesktopWebHost
         builder.Services.AddSingleton<DshHostProcess>();
 
         var app = builder.Build();
+        DesktopPluginHost.UseDisplayPortIsolation(app, () => displayListen?.IPEndPoint?.Port ?? 0);
 
         var dshHost = app.Services.GetRequiredService<DshHostProcess>();
         var desktopSession = app.Services.GetRequiredService<DesktopSession>();
         var lifetime = app.Services.GetRequiredService<IHostApplicationLifetime>();
-        lifetime.ApplicationStarted.Register(() => dshHost.EnsureStarted());
+        if (!string.Equals(Environment.GetEnvironmentVariable("MUNUS_SKIP_DSH"), "1", StringComparison.Ordinal))
+        {
+            lifetime.ApplicationStarted.Register(() => dshHost.EnsureStarted());
+        }
         lifetime.ApplicationStopping.Register(() => dshHost.Dispose());
         updates.Map(app);
         settings.Map(app);
         desktopSession.Map(app);
+        DesktopPluginHost.MapPluginEndpoints(app, pluginRegistry, displayManager, installer, allowViteDevOrigin: false);
         lifetime.ApplicationStarted.Register(() => _ = Task.Run(() => updates.CheckAsync(automatic: true)));
 
         app.UseWebSockets();
@@ -132,40 +153,23 @@ internal static class DesktopWebHost
         app.Map("/api", ForwardDshHttpAsync);
         app.Map("/api/{**path}", ForwardDshHttpAsync);
 
-        return app;
+        await DesktopPluginHost.InitializePluginsAsync(app, pluginRegistry, ct);
+        await app.StartAsync(ct);
+
+        var boundMainPort = mainListen?.IPEndPoint?.Port
+            ?? throw new InvalidOperationException("Failed to determine bound desktop web port.");
+        var boundDisplayPort = displayListen?.IPEndPoint?.Port
+            ?? throw new InvalidOperationException("Failed to determine bound desktop display port.");
+
+        var mainOrigin = new Uri($"http://127.0.0.1:{boundMainPort}");
+        var displayOrigin = new Uri($"http://127.0.0.1:{boundDisplayPort}");
+        displayManager.SetDisplayOrigin(displayOrigin);
+
+        return new RunningDesktopHost(app, mainOrigin, displayOrigin, displayManager);
     }
 
-    internal static Microsoft.AspNetCore.Routing.RouteGroupBuilder LocalRoutes(WebApplication app, string prefix)
-    {
-        var routes = app.MapGroup(prefix);
-        routes.AddEndpointFilter(async (ctx, next) =>
-        {
-            var request = ctx.HttpContext.Request;
-            var authority = $"127.0.0.1:{ctx.HttpContext.Connection.LocalPort}";
-            if (request.Host.Value != authority || (!HttpMethods.IsGet(request.Method) &&
-                request.Headers.Origin.ToString() != $"http://{authority}"))
-                return Results.StatusCode(StatusCodes.Status403Forbidden);
-            ctx.HttpContext.Response.Headers.CacheControl = "no-store";
-            return await next(ctx);
-        });
-        return routes;
-    }
-
-    private static int ResolveListenPort()
-    {
-        var configured = Environment.GetEnvironmentVariable("MUNUS_DESKTOP_WEB_PORT")?.Trim();
-        if (string.IsNullOrEmpty(configured))
-        {
-            return 0;
-        }
-
-        if (!int.TryParse(configured, out var port) || port < 0 || port > 65535)
-        {
-            throw new InvalidOperationException($"Invalid MUNUS_DESKTOP_WEB_PORT: '{configured}'.");
-        }
-
-        return port;
-    }
+    internal static Microsoft.AspNetCore.Routing.RouteGroupBuilder LocalRoutes(WebApplication app, string prefix) =>
+        DesktopPluginHost.MapLocalGroup(app, prefix, allowViteDevOrigin: false);
 
     private static async Task<IResult> CheckBackendHealthAsync(
         IHttpClientFactory clientFactory, CancellationToken cancellationToken)

@@ -8,6 +8,7 @@ import type {
   WorkspaceResponse,
 } from './api/types.ts'
 import { AuthScreen } from './components/AuthScreen.tsx'
+import DesktopPluginsModal from './components/DesktopPluginsModal.tsx'
 import ServerSettings from './components/ServerSettings.tsx'
 import { WorkbenchShell } from './components/WorkbenchShell.tsx'
 import { ConferenceInbox } from './components/conference/ConferenceInbox.tsx'
@@ -34,7 +35,7 @@ function clearInviteQueryParam(): void {
   window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
 }
 
-export type Surface = 'chat' | 'conference'
+export type Surface = 'chat' | 'conference' | 'plugin'
 
 export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean }) {
   const client = useMemo(() => MunusClient.forWindow(), [])
@@ -56,6 +57,7 @@ export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean })
 
   const [authOpen, setAuthOpen] = useState(() => !mayRestoreOnStartup && (Boolean(pendingInviteToken) || requestedConference))
   const [serverSettingsOpen, setServerSettingsOpen] = useState(false)
+  const [desktopPluginsOpen, setDesktopPluginsOpen] = useState(false)
   const [expiresAt, setExpiresAt] = useState<string | null>(null)
   const accessRequest = useRef(0)
 
@@ -81,6 +83,7 @@ export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean })
   const clearAuthenticatedState = useCallback(
     (notice: string | null) => {
       const wasInConference = surfaceRef.current === 'conference'
+      const wasInPlugin = surfaceRef.current === 'plugin'
       client.setSession(null)
       accessRequest.current++
       setExpiresAt(null)
@@ -92,6 +95,7 @@ export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean })
       setWorkspaceBanner(null)
       setSessionNotice(notice)
       setAuthOpen(Boolean(notice) && (wasInConference || !dshEnabled))
+      if (wasInPlugin) return
       if (dshEnabled) {
         setSurfaceState('chat')
         setChatMounted(true)
@@ -346,6 +350,7 @@ export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean })
           onOpenAuth={() => setAuthOpen(true)}
           onLogout={handleLogout}
           onOpenServerSettings={import.meta.env.PROD ? () => setServerSettingsOpen(true) : undefined}
+          onOpenDesktopPlugins={() => setDesktopPluginsOpen(true)}
           onDismissBanner={() => setWorkspaceBanner(null)}
           onClearPendingInvite={() => setPendingInviteToken('')}
           onSelectWorkspace={handleSelectWorkspace}
@@ -368,6 +373,9 @@ export default function OnlineWorkspace({ dshEnabled }: { dshEnabled: boolean })
         )}
         {import.meta.env.PROD && serverSettingsOpen && (
           <ServerSettings onClose={() => setServerSettingsOpen(false)} />
+        )}
+        {desktopPluginsOpen && (
+          <DesktopPluginsModal onClose={() => setDesktopPluginsOpen(false)} />
         )}
       </ConferenceInbox>
     </AttachmentsEnabled>

@@ -6,6 +6,7 @@
   </Folder>
   <Folder Name="/apps/">
     <Project Path="apps/Munus.Desktop/Munus.Desktop.csproj" />
+    <Project Path="apps/Munus.Desktop.Plugin.Hosting/Munus.Desktop.Plugin.Hosting.csproj" />
   </Folder>
   <Folder Name="/core/">
     <Project Path="core/Munus.Kernel/Munus.Kernel.csproj" />

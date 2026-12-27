@@ -1,33 +1,154 @@
+using System.Diagnostics;
+using System.Reflection;
+using Microsoft.AspNetCore.Http;
 using Photino.NET;
 using Velopack;
 
 internal static class Program
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
+        if (TryParseDisplayMode(args, out var displayUrl, out var displayTitle))
+        {
+            RunWindow(displayUrl!, displayTitle ?? "Munus 投屏", window => window.SetMaximized(true));
+            return;
+        }
+
+        if (args.Contains("--headless-host", StringComparer.Ordinal))
+        {
+            RunHeadlessHost();
+            return;
+        }
+
         VelopackApp.Build().Run();
 
 #if DEBUG
-        RunWindow("http://127.0.0.1:5173");
-#else
-        var updates = new DesktopUpdates();
-        using var webHost = DesktopWebHost.Create(updates);
-        webHost.StartAsync().GetAwaiter().GetResult();
+        var host = DesktopPluginHost.StartDebugHostAsync().GetAwaiter().GetResult();
+        Console.WriteLine(DesktopPluginHost.FormatReadyMessage(host));
+        var shouldRelaunch = false;
         try
         {
-            RunWindow(webHost.Urls.Single(), window => updates.CloseWindow = window.Close);
+            RunWindow("http://127.0.0.1:5173", "Munus", window =>
+            {
+                host.RestartWindow = () =>
+                {
+                    shouldRelaunch = true;
+                    window.Close();
+                };
+            });
         }
         finally
         {
-            webHost.StopAsync().GetAwaiter().GetResult();
+            host.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
+        if (shouldRelaunch) RelaunchSelf();
+#else
+        var updates = new DesktopUpdates();
+        var host = DesktopWebHost.StartAsync(updates).GetAwaiter().GetResult();
+        var shouldRelaunch = false;
+        try
+        {
+            RunWindow(host.MainOrigin.AbsoluteUri, "Munus", window =>
+            {
+                updates.CloseWindow = window.Close;
+                host.RestartWindow = () =>
+                {
+                    shouldRelaunch = true;
+                    window.Close();
+                };
+            });
+        }
+        finally
+        {
+            host.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+        if (shouldRelaunch) RelaunchSelf();
 #endif
     }
 
-    private static void RunWindow(string url, Action<PhotinoWindow>? configure = null)
+    private static void RelaunchSelf()
     {
-        var window = new PhotinoWindow().SetTitle("Munus");
+        var processPath = Environment.ProcessPath;
+        if (string.IsNullOrEmpty(processPath)) return;
+        var info = new ProcessStartInfo { FileName = processPath, UseShellExecute = false };
+        if (string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase) &&
+            Assembly.GetEntryAssembly()?.Location is { } entryDll)
+        {
+            info.ArgumentList.Add(entryDll);
+        }
+        Process.Start(info);
+    }
+
+    private static void RunHeadlessHost()
+    {
+        RunningDesktopHost host;
+#if DEBUG
+        host = DesktopPluginHost.StartDebugHostAsync().GetAwaiter().GetResult();
+#else
+        var updates = new DesktopUpdates();
+        host = DesktopWebHost.StartAsync(updates).GetAwaiter().GetResult();
+#endif
+        using var shutdown = new ManualResetEventSlim(false);
+        Console.CancelKeyPress += (_, e) =>
+        {
+            e.Cancel = true;
+            shutdown.Set();
+        };
+        if (string.Equals(Environment.GetEnvironmentVariable("MUNUS_EXIT_ON_STDIN_CLOSE"), "1", StringComparison.Ordinal))
+        {
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    while (Console.In.ReadLine() is not null) { }
+                }
+                catch { }
+                shutdown.Set();
+            });
+        }
+
+        try
+        {
+            Console.WriteLine(DesktopPluginHost.FormatReadyMessage(host));
+            Console.Out.Flush();
+            shutdown.Wait();
+        }
+        finally
+        {
+            host.DisposeAsync().AsTask().GetAwaiter().GetResult();
+        }
+    }
+
+    private static bool TryParseDisplayMode(string[] args, out string? url, out string? title)
+    {
+        url = null;
+        title = null;
+        for (var i = 0; i < args.Length; i++)
+        {
+            if (args[i] == "--display" && i + 1 < args.Length)
+            {
+                url = args[++i];
+            }
+            else if (args[i] == "--title" && i + 1 < args.Length)
+            {
+                title = args[++i];
+            }
+        }
+        if (url is null) return false;
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttp ||
+            !uri.IsLoopback ||
+            !DesktopPluginHost.IsDisplayPath(new PathString(uri.AbsolutePath)))
+        {
+            throw new InvalidOperationException("Display window URL must be a loopback Munus plugin display endpoint.");
+        }
+        return true;
+    }
+
+    private static void RunWindow(string url, string title, Action<PhotinoWindow>? configure = null)
+    {
+        var window = new PhotinoWindow().SetTitle(title);
         if (!OperatingSystem.IsMacOS())
             window.SetIconFile(Path.Combine(AppContext.BaseDirectory, OperatingSystem.IsWindows() ? "munus.ico" : "munus.png"));
         configure?.Invoke(window);

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronsUpDown, Download, Globe2, LogOut, MoreHorizontal, User } from 'lucide-react'
+import { Blocks, ChevronsUpDown, Download, Globe2, LogOut, MoreHorizontal, User } from 'lucide-react'
 import type { AccountResponse } from '../api/types.ts'
 
 interface UpdateState {
@@ -17,6 +17,7 @@ interface ShellFooterProps {
   onOpenAuth: () => void
   onLogout: () => void
   onOpenServerSettings?: () => void
+  onOpenDesktopPlugins?: () => void
 }
 
 function useDesktopUpdate() {
@@ -102,7 +103,7 @@ function useDesktopUpdate() {
   return { label, disabled, hasNotice, trigger }
 }
 
-export function ShellFooter({ user, collapsed, onOpenAuth, onLogout, onOpenServerSettings }: ShellFooterProps) {
+export function ShellFooter({ user, collapsed, onOpenAuth, onLogout, onOpenServerSettings, onOpenDesktopPlugins }: ShellFooterProps) {
   const [openMenu, setOpenMenu] = useState<'account' | 'more' | null>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const update = useDesktopUpdate()
@@ -123,7 +124,7 @@ export function ShellFooter({ user, collapsed, onOpenAuth, onLogout, onOpenServe
     }
   }, [openMenu])
 
-  const showMore = Boolean(onOpenServerSettings || update)
+  const showMore = Boolean(onOpenDesktopPlugins || onOpenServerSettings || update)
 
   return (
     <div ref={containerRef} className="munus-sidebar-footer">
@@ -199,6 +200,20 @@ export function ShellFooter({ user, collapsed, onOpenAuth, onLogout, onOpenServe
           </button>
           {openMenu === 'more' && (
             <div className="munus-popover-menu" role="menu" aria-label="应用设置与更新">
+              {onOpenDesktopPlugins && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="munus-popover-item"
+                  onClick={() => {
+                    setOpenMenu(null)
+                    onOpenDesktopPlugins()
+                  }}
+                >
+                  <Blocks size={15} />
+                  <span>桌面插件管理</span>
+                </button>
+              )}
               {onOpenServerSettings && (
                 <button
                   type="button"
@@ -213,7 +228,7 @@ export function ShellFooter({ user, collapsed, onOpenAuth, onLogout, onOpenServe
                   <span>会议服务器设置</span>
                 </button>
               )}
-              {onOpenServerSettings && update && <div className="munus-popover-separator" role="separator" />}
+              {(onOpenDesktopPlugins || onOpenServerSettings) && update && <div className="munus-popover-separator" role="separator" />}
               {update && (
                 <button
                   type="button"
