@@ -32,6 +32,15 @@ export interface DesktopPluginSourceRecord {
   installedAtMs: number
 }
 
+export interface PendingInstallDetail {
+  id: string
+  name: string
+  version: string
+  action: 'installed' | 'upgraded' | 'reinstalled' | 'downgraded' | string
+  repository?: string | null
+  releaseTag?: string | null
+}
+
 export interface DesktopPluginsResponse {
   plugins: DesktopPluginMetadata[]
   userPluginsDirectory: string
@@ -39,13 +48,15 @@ export interface DesktopPluginsResponse {
   sources?: Record<string, DesktopPluginSourceRecord>
   pendingInstalls?: string[]
   pendingRemovals?: string[]
+  pendingInstallDetails?: Record<string, PendingInstallDetail>
+  bundledPluginIds?: string[]
   canRestart?: boolean
 }
 
 export interface InstallPluginResult {
   metadata: DesktopPluginMetadata
   pendingRestart: boolean
-  action: 'installed' | 'upgraded'
+  action: 'installed' | 'upgraded' | 'reinstalled' | 'downgraded'
   repository?: string | null
   releaseTag?: string | null
 }
@@ -58,6 +69,29 @@ export interface UpdateCheckResult {
   releaseUrl?: string | null
   hasUpdate: boolean
   hasZipAsset: boolean
+  pendingVersion?: string | null
+}
+
+export class PluginVersionConflictError extends Error {
+  readonly code: 'same_version' | 'downgrade_blocked'
+  readonly pluginName: string
+  readonly currentVersion: string
+  readonly targetVersion: string
+
+  constructor(
+    code: 'same_version' | 'downgrade_blocked',
+    pluginName: string,
+    currentVersion: string,
+    targetVersion: string,
+    message: string,
+  ) {
+    super(message)
+    this.name = 'PluginVersionConflictError'
+    this.code = code
+    this.pluginName = pluginName
+    this.currentVersion = currentVersion
+    this.targetVersion = targetVersion
+  }
 }
 
 export interface DesktopPluginNavItem {
@@ -75,6 +109,34 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
   return `${fallback}（HTTP ${response.status}）`
 }
 
+async function readInstallError(response: Response, fallback: string): Promise<Error> {
+  try {
+    const data = (await response.json()) as {
+      code?: string
+      title?: string
+      detail?: string
+      pluginName?: string
+      currentVersion?: string
+      targetVersion?: string
+    }
+    if (
+      response.status === 409 &&
+      (data.code === 'same_version' || data.code === 'downgrade_blocked')
+    ) {
+      return new PluginVersionConflictError(
+        data.code,
+        data.pluginName ?? '',
+        data.currentVersion ?? '',
+        data.targetVersion ?? '',
+        data.title ?? fallback,
+      )
+    }
+    if (data.title) return new Error(data.title)
+    if (data.detail) return new Error(data.detail)
+  } catch { /* ignore */ }
+  return new Error(`${fallback}（HTTP ${response.status}）`)
+}
+
 export async function fetchDesktopPlugins(signal?: AbortSignal): Promise<DesktopPluginsResponse> {
   try {
     const response = await fetch('/_munus/desktop-plugins', {
@@ -90,24 +152,31 @@ export async function fetchDesktopPlugins(signal?: AbortSignal): Promise<Desktop
   }
 }
 
-export async function installDesktopPluginFromGitHub(repository: string): Promise<InstallPluginResult> {
+export async function installDesktopPluginFromGitHub(
+  repository: string,
+  force = false,
+): Promise<InstallPluginResult> {
   const response = await fetch('/_munus/desktop-plugins/install-github', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ repository }),
+    body: JSON.stringify({ repository, force }),
   })
-  if (!response.ok) throw new Error(await readErrorMessage(response, '从 GitHub 安装插件失败'))
+  if (!response.ok) throw await readInstallError(response, '从 GitHub 安装插件失败')
   return (await response.json()) as InstallPluginResult
 }
 
-export async function installDesktopPluginFromZip(file: File): Promise<InstallPluginResult> {
+export async function installDesktopPluginFromZip(
+  file: File,
+  force = false,
+): Promise<InstallPluginResult> {
   const form = new FormData()
   form.append('file', file)
-  const response = await fetch('/_munus/desktop-plugins/install-zip', {
+  const url = force ? '/_munus/desktop-plugins/install-zip?force=true' : '/_munus/desktop-plugins/install-zip'
+  const response = await fetch(url, {
     method: 'POST',
     body: form,
   })
-  if (!response.ok) throw new Error(await readErrorMessage(response, '从本地压缩包安装插件失败'))
+  if (!response.ok) throw await readInstallError(response, '从本地压缩包安装插件失败')
   return (await response.json()) as InstallPluginResult
 }
 

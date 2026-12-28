@@ -74,10 +74,15 @@ internal static class Program
 
     private static void RelaunchSelf()
     {
-        var processPath = Environment.ProcessPath;
-        if (string.IsNullOrEmpty(processPath)) return;
-        var info = new ProcessStartInfo { FileName = processPath, UseShellExecute = false };
-        if (string.Equals(Path.GetFileNameWithoutExtension(processPath), "dotnet", StringComparison.OrdinalIgnoreCase) &&
+        var appImage = OperatingSystem.IsLinux() ? Environment.GetEnvironmentVariable("APPIMAGE")?.Trim() : null;
+        var launchPath = !string.IsNullOrEmpty(appImage) && File.Exists(appImage)
+            ? appImage
+            : Environment.ProcessPath;
+        if (string.IsNullOrEmpty(launchPath)) return;
+
+        var info = new ProcessStartInfo { FileName = launchPath, UseShellExecute = false };
+        info.Environment["MUNUS_WAIT_PID"] = Environment.ProcessId.ToString();
+        if (string.Equals(Path.GetFileNameWithoutExtension(launchPath), "dotnet", StringComparison.OrdinalIgnoreCase) &&
             Assembly.GetEntryAssembly()?.Location is { } entryDll)
         {
             info.ArgumentList.Add(entryDll);

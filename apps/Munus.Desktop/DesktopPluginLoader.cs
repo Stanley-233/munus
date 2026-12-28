@@ -83,30 +83,68 @@ internal static class DesktopPluginLoader
     public static DesktopPluginRegistry Load(IServiceCollection services, ILogger logger)
     {
         var dataRoot = ResolveDataRoot();
-        DesktopPluginInstaller.ApplyPendingChanges(dataRoot, logger);
+        var applied = DesktopPluginInstaller.ApplyPendingChanges(dataRoot, logger);
         var userPluginsDir = Path.Combine(dataRoot, "desktop-plugins");
         var pluginDataRoot = Path.Combine(dataRoot, "plugin-data");
-        var roots = ResolveSearchRoots(userPluginsDir);
+        var (roots, allowUserOverride) = ResolveSearchRoots(userPluginsDir);
 
         var candidates = new Dictionary<string, (DesktopPluginMetadata Metadata, string Directory, string AssemblyPath)>(StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seenAcrossRoots = new HashSet<string>(StringComparer.Ordinal);
+        var userRootFull = Path.GetFullPath(userPluginsDir);
 
-        foreach (var candidateDir in EnumerateCandidateDirectories(roots))
+        foreach (var root in roots)
         {
-            try
+            var isUserRoot = allowUserOverride &&
+                string.Equals(Path.GetFullPath(root), userRootFull, StringComparison.OrdinalIgnoreCase);
+            var rootCandidates = new Dictionary<string, (DesktopPluginMetadata Metadata, string Directory, string AssemblyPath)>(StringComparer.Ordinal);
+            var rootSeen = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var candidateDir in EnumerateCandidateDirectories(root))
             {
-                var candidate = Read(candidateDir);
-                var id = candidate.Metadata.Id;
-                if (!seen.Add(id))
+                try
                 {
-                    candidates.Remove(id);
-                    throw new InvalidDataException($"Duplicate desktop plugin id '{id}'. Skipping all copies.");
+                    var candidate = Read(candidateDir);
+                    var id = candidate.Metadata.Id;
+                    if (!rootSeen.Add(id))
+                    {
+                        rootCandidates.Remove(id);
+                        throw new InvalidDataException($"Duplicate desktop plugin id '{id}' in {root}. Skipping all copies.");
+                    }
+                    rootCandidates.Add(id, candidate);
                 }
-                candidates.Add(id, candidate);
+                catch (Exception ex)
+                {
+                    logger.LogWarning("Skipping desktop plugin directory {Directory}: {Reason}", candidateDir, ex.Message);
+                    if (isUserRoot)
+                    {
+                        var folderId = Path.GetFileName(candidateDir);
+                        if (!string.IsNullOrEmpty(folderId) && applied.UpgradedWithBackup.Contains(folderId))
+                            DesktopPluginInstaller.ScheduleBackupRollback(dataRoot, folderId, logger);
+                    }
+                }
             }
-            catch (Exception ex)
+
+            foreach (var (id, candidate) in rootCandidates)
             {
-                logger.LogWarning("Skipping desktop plugin directory {Directory}: {Reason}", candidateDir, ex.Message);
+                if (!seenAcrossRoots.Add(id))
+                {
+                    if (isUserRoot)
+                    {
+                        logger.LogInformation(
+                            "User desktop plugin {PluginId} v{Version} overrides bundled copy",
+                            id, candidate.Metadata.Version);
+                        candidates[id] = candidate;
+                    }
+                    else
+                    {
+                        candidates.Remove(id);
+                        logger.LogWarning("Duplicate desktop plugin id '{PluginId}' across plugin roots. Skipping all copies.", id);
+                    }
+                }
+                else
+                {
+                    candidates.Add(id, candidate);
+                }
             }
         }
 
@@ -134,12 +172,17 @@ internal static class DesktopPluginLoader
                     services.Add(registration);
 
                 loaded.Add(new LoadedDesktopPlugin(metadata, context, instance));
+                if (applied.UpgradedWithBackup.Contains(metadata.Id))
+                    DesktopPluginInstaller.CommitBackupCleanup(dataRoot, metadata.Id, logger);
+
                 logger.LogInformation("Loaded desktop plugin {PluginId} v{Version} from {Directory}",
                     metadata.Id, metadata.Version, directory);
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex, "Failed to load desktop plugin {PluginId} from {Path}", metadata.Id, assemblyPath);
+                if (applied.UpgradedWithBackup.Contains(metadata.Id))
+                    DesktopPluginInstaller.ScheduleBackupRollback(dataRoot, metadata.Id, logger);
             }
         }
 
@@ -148,41 +191,39 @@ internal static class DesktopPluginLoader
         return registry;
     }
 
-    private static string[] ResolveSearchRoots(string userPluginsDir)
+    private static (string[] Roots, bool AllowUserOverride) ResolveSearchRoots(string userPluginsDir)
     {
         var configured = Environment.GetEnvironmentVariable("MUNUS_DESKTOP_PLUGINS_DIR")?.Trim();
         if (!string.IsNullOrEmpty(configured))
         {
-            return configured
+            var customRoots = configured
                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
                 .Select(Path.GetFullPath)
                 .Distinct(StringComparer.OrdinalIgnoreCase)
                 .ToArray();
+            return (customRoots, false);
         }
 
         return
-        [
+        ([
             Path.Combine(AppContext.BaseDirectory, "desktop-plugins"),
             userPluginsDir,
-        ];
+        ], true);
     }
 
-    private static IEnumerable<string> EnumerateCandidateDirectories(IEnumerable<string> roots)
+    private static IEnumerable<string> EnumerateCandidateDirectories(string root)
     {
-        foreach (var root in roots)
+        if (!Directory.Exists(root)) yield break;
+        if (File.Exists(Path.Combine(root, "plugin.json")))
         {
-            if (!Directory.Exists(root)) continue;
-            if (File.Exists(Path.Combine(root, "plugin.json")))
-            {
-                yield return root;
-                continue;
-            }
-            foreach (var dir in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
-                yield return dir;
+            yield return root;
+            yield break;
         }
+        foreach (var dir in Directory.EnumerateDirectories(root).Order(StringComparer.Ordinal))
+            yield return dir;
     }
 
-    private static Version ParseVersion(string value)
+    internal static Version ParseVersion(string value)
     {
         if (!Version.TryParse(value, out var version) || version.Build < 0 || version.Revision >= 0 ||
             value != version.ToString())

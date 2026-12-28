@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, FolderOpen, RefreshCw, RotateCw, Trash2, Upload } from 'lucide-react'
 import {
+  PluginVersionConflictError,
   checkDesktopPluginUpdate,
   fetchDesktopPlugins,
   installDesktopPluginFromGitHub,
@@ -9,11 +10,51 @@ import {
   restartDesktopForPlugins,
   uninstallDesktopPlugin,
   type DesktopPluginsResponse,
+  type InstallPluginResult,
+  type PendingInstallDetail,
   type UpdateCheckResult,
 } from '../api/desktopPlugins.ts'
 
 interface DesktopPluginsModalProps {
   onClose: () => void
+}
+
+function formatInstallVerb(action: InstallPluginResult['action']): string {
+  switch (action) {
+    case 'upgraded':
+      return '已准备升级'
+    case 'reinstalled':
+      return '已准备重新安装'
+    case 'downgraded':
+      return '已准备降级'
+    default:
+      return '已准备安装'
+  }
+}
+
+function formatPendingBadge(detail: PendingInstallDetail): string {
+  const ver = detail.version ? ` v${detail.version}` : ''
+  switch (detail.action) {
+    case 'downgraded':
+      return `待重启降级至${ver}`
+    case 'reinstalled':
+      return `待重启重装${ver}`
+    case 'installed':
+      return `待重启加载${ver}`
+    default:
+      return `待重启升级至${ver}`
+  }
+}
+
+function confirmVersionConflict(err: PluginVersionConflictError): boolean {
+  if (err.code === 'downgrade_blocked') {
+    return window.confirm(
+      `安装包版本（v${err.targetVersion}）低于当前版本（v${err.currentVersion}），降级可能导致「${err.pluginName}」本地数据不兼容。\n\n确认继续降级吗？`,
+    )
+  }
+  return window.confirm(
+    `插件「${err.pluginName}」当前已是 v${err.currentVersion}，是否仍要重新覆盖安装？`,
+  )
 }
 
 export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProps) {
@@ -30,9 +71,8 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
     const data = await fetchDesktopPlugins(signal)
     if (!signal?.aborted) {
       setCatalog(data)
-      if ((data.pendingInstalls?.length ?? 0) > 0 || (data.pendingRemovals?.length ?? 0) > 0) {
-        setNeedsRestart(true)
-      }
+      const hasPending = (data.pendingInstalls?.length ?? 0) > 0 || (data.pendingRemovals?.length ?? 0) > 0
+      setNeedsRestart(hasPending)
     }
   }, [])
 
@@ -65,16 +105,39 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
     }
   }
 
+  const clearUpdateCache = (pluginId: string) => {
+    setUpdates(prev => {
+      if (!(pluginId in prev)) return prev
+      const next = { ...prev }
+      delete next[pluginId]
+      return next
+    })
+  }
+
   const handleGitHubInstall = (targetRepo?: string) => {
     const value = (targetRepo ?? repoInput).trim()
     if (!value) return
     void runAction(async () => {
       setNotice({ kind: 'info', text: `正在从 GitHub 下载并校验 ${value} 最新 Release 插件包…` })
-      const result = await installDesktopPluginFromGitHub(value)
+      let result: InstallPluginResult
+      try {
+        result = await installDesktopPluginFromGitHub(value, false)
+      } catch (err) {
+        if (err instanceof PluginVersionConflictError) {
+          if (!confirmVersionConflict(err)) {
+            setNotice({ kind: 'info', text: err.message })
+            return
+          }
+          result = await installDesktopPluginFromGitHub(value, true)
+        } else {
+          throw err
+        }
+      }
+      clearUpdateCache(result.metadata.id)
       setNeedsRestart(true)
-      setRepoInput('')
+      if (!targetRepo) setRepoInput('')
       await refresh()
-      const verb = result.action === 'upgraded' ? '已下载升级包' : '已安装'
+      const verb = formatInstallVerb(result.action)
       setNotice({
         kind: 'info',
         text: `${verb}「${result.metadata.name}」v${result.metadata.version}${result.releaseTag ? `（${result.releaseTag}）` : ''}，重启 Munus 后生效。`,
@@ -85,10 +148,24 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
   const handleZipInstall = (file: File) => {
     void runAction(async () => {
       setNotice({ kind: 'info', text: `正在校验并解压 ${file.name}…` })
-      const result = await installDesktopPluginFromZip(file)
+      let result: InstallPluginResult
+      try {
+        result = await installDesktopPluginFromZip(file, false)
+      } catch (err) {
+        if (err instanceof PluginVersionConflictError) {
+          if (!confirmVersionConflict(err)) {
+            setNotice({ kind: 'info', text: err.message })
+            return
+          }
+          result = await installDesktopPluginFromZip(file, true)
+        } else {
+          throw err
+        }
+      }
+      clearUpdateCache(result.metadata.id)
       setNeedsRestart(true)
       await refresh()
-      const verb = result.action === 'upgraded' ? '已准备升级' : '已安装'
+      const verb = formatInstallVerb(result.action)
       setNotice({
         kind: 'info',
         text: `${verb}「${result.metadata.name}」v${result.metadata.version}，重启 Munus 后生效。`,
@@ -100,26 +177,43 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
     void runAction(async () => {
       const check = await checkDesktopPluginUpdate(pluginId)
       setUpdates(prev => ({ ...prev, [pluginId]: check }))
-      setNotice({
-        kind: 'info',
-        text: check.hasUpdate
-          ? `发现新版本 ${check.latestTag ?? check.latestVersion ?? ''}，可点击「一键升级」。`
-          : `当前版本 v${check.currentVersion} 已是最新 Release。`,
-      })
+      if (check.hasUpdate) {
+        setNotice({
+          kind: 'info',
+          text: check.hasZipAsset
+            ? `发现新版本 ${check.latestTag ?? check.latestVersion ?? ''}，可点击「升级至 ${check.latestTag}」。`
+            : `发现新版本 ${check.latestTag ?? check.latestVersion ?? ''}，但该 Release 未包含适用于当前平台的 .zip 插件包。`,
+        })
+      } else if (check.pendingVersion) {
+        setNotice({
+          kind: 'info',
+          text: `最新版本 v${check.pendingVersion} 已下载暂存，重启 Munus 后即可生效。`,
+        })
+      } else {
+        setNotice({
+          kind: 'info',
+          text: `当前版本 v${check.currentVersion} 已是最新 Release。`,
+        })
+      }
     })
   }
 
-  const handleUninstall = (pluginId: string, name: string) => {
-    if (!window.confirm(`确认卸载桌面插件「${name}」？（该插件保存在本地的数据库文件不会被删除）`)) return
+  const handleUninstall = (pluginId: string, name: string, isPendingNewInstall = false) => {
+    const promptText = isPendingNewInstall
+      ? `确认取消安装尚未生效的桌面插件「${name}」？`
+      : `确认卸载桌面插件「${name}」？（该插件保存在本地的数据库文件不会被删除）`
+    if (!window.confirm(promptText)) return
     void runAction(async () => {
       const res = await uninstallDesktopPlugin(pluginId)
-      if (res.pendingRestart) setNeedsRestart(true)
+      clearUpdateCache(pluginId)
       await refresh()
       setNotice({
         kind: 'info',
-        text: res.pendingRestart
-          ? `已标记卸载「${name}」，重启 Munus 后完成清理。`
-          : `已卸载「${name}」。`,
+        text: isPendingNewInstall
+          ? `已取消安装「${name}」。`
+          : res.pendingRestart
+            ? `已标记卸载「${name}」，重启 Munus 后完成清理。`
+            : `已卸载「${name}」。`,
       })
     })
   }
@@ -134,6 +228,12 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
   const sources = catalog?.sources ?? {}
   const pendingInstalls = catalog?.pendingInstalls ?? []
   const pendingRemovals = catalog?.pendingRemovals ?? []
+  const pendingInstallDetails = catalog?.pendingInstallDetails ?? {}
+  const bundledPluginIds = catalog?.bundledPluginIds ?? []
+  const loadedPluginIds = new Set((catalog?.plugins ?? []).map(p => p.id))
+  const pendingFreshInstalls = pendingInstalls
+    .filter(id => !loadedPluginIds.has(id))
+    .map(id => pendingInstallDetails[id] ?? { id, name: id, version: '', action: 'installed' })
   const hasDesktopHost = Boolean(catalog?.userPluginsDirectory)
 
   return (
@@ -260,7 +360,7 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
               </div>
             )}
 
-            {/* Installed Plugins List */}
+            {/* Installed & Pending Plugins List */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span className="munus-field-label" style={{ fontWeight: 600 }}>
@@ -271,16 +371,59 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
                 </span>
               </div>
 
-              {catalog && catalog.plugins.length === 0 ? (
+              {catalog && catalog.plugins.length === 0 && pendingFreshInstalls.length === 0 ? (
                 <div className="munus-muted-text" style={{ fontSize: 13, padding: '12px 0' }}>
                   尚未安装桌面插件。可在上方输入 GitHub 仓库地址或导入 .zip 压缩包安装。
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 280, overflowY: 'auto' }}>
+                  {pendingFreshInstalls.map(item => (
+                    <div
+                      key={`pending-${item.id}`}
+                      className="munus-bundle-card"
+                      style={{ flexDirection: 'column', alignItems: 'stretch', gap: 6 }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+                        <div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                            <strong>{item.name}</strong>
+                            <span className="munus-code-chip" style={{ fontSize: 11.5, padding: '1px 6px' }}>
+                              {item.id}{item.version ? ` · v${item.version}` : ''}
+                            </span>
+                            <span style={{ fontSize: 11.5, color: 'var(--munus-accent)' }}>
+                              待重启加载
+                            </span>
+                          </div>
+                          {item.repository && (
+                            <div className="munus-muted-text" style={{ fontSize: 11.5, marginTop: 3 }}>
+                              来源：GitHub · {item.repository}
+                              {item.releaseTag ? `（${item.releaseTag}）` : ''}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                          <button
+                            type="button"
+                            className="munus-btn munus-btn-secondary"
+                            disabled={busy}
+                            style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '4px 9px', color: 'var(--munus-danger)' }}
+                            onClick={() => handleUninstall(item.id, item.name, true)}
+                          >
+                            <Trash2 size={12} />取消安装
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+
                   {catalog?.plugins.map(plugin => {
                     const source = sources[plugin.id]
                     const check = updates[plugin.id]
                     const removing = pendingRemovals.includes(plugin.id)
+                    const pendingDetail = pendingInstalls.includes(plugin.id)
+                      ? pendingInstallDetails[plugin.id] ?? { id: plugin.id, name: plugin.name, version: '', action: 'upgraded' }
+                      : null
+                    const isBundledOnly = bundledPluginIds.includes(plugin.id)
                     return (
                       <div
                         key={plugin.id}
@@ -294,6 +437,14 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
                               <span className="munus-code-chip" style={{ fontSize: 11.5, padding: '1px 6px' }}>
                                 {plugin.id} · v{plugin.version}
                               </span>
+                              {isBundledOnly && (
+                                <span className="munus-muted-text" style={{ fontSize: 11.5 }}>程序目录</span>
+                              )}
+                              {pendingDetail && (
+                                <span style={{ fontSize: 11.5, color: 'var(--munus-accent)' }}>
+                                  {formatPendingBadge(pendingDetail)}
+                                </span>
+                              )}
                               {removing && (
                                 <span style={{ fontSize: 11.5, color: 'var(--munus-danger)' }}>待重启卸载</span>
                               )}
@@ -312,7 +463,7 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
                           </div>
 
                           <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
-                            {source?.sourceKind === 'github' && source.repository && (
+                            {source?.sourceKind === 'github' && source.repository && !pendingDetail && !removing && (
                               check?.hasUpdate && check.hasZipAsset ? (
                                 <button
                                   type="button"
@@ -335,15 +486,17 @@ export default function DesktopPluginsModal({ onClose }: DesktopPluginsModalProp
                                 </button>
                               )
                             )}
-                            <button
-                              type="button"
-                              className="munus-btn munus-btn-secondary"
-                              disabled={busy || removing}
-                              style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '4px 9px', color: 'var(--munus-danger)' }}
-                              onClick={() => handleUninstall(plugin.id, plugin.name)}
-                            >
-                              <Trash2 size={12} />卸载
-                            </button>
+                            {(!isBundledOnly || pendingDetail) && (
+                              <button
+                                type="button"
+                                className="munus-btn munus-btn-secondary"
+                                disabled={busy || removing}
+                                style={{ display: 'inline-flex', alignItems: 'center', gap: 4, fontSize: 12, padding: '4px 9px', color: 'var(--munus-danger)' }}
+                                onClick={() => handleUninstall(plugin.id, plugin.name, isBundledOnly && Boolean(pendingDetail))}
+                              >
+                                <Trash2 size={12} />{isBundledOnly && pendingDetail ? '取消升级' : '卸载'}
+                              </button>
+                            )}
                           </div>
                         </div>
                       </div>

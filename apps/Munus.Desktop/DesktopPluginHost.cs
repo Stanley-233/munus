@@ -111,11 +111,19 @@ internal static class DesktopPluginHost
         DesktopPluginInstaller installer,
         bool allowViteDevOrigin)
     {
-        var loadedIds = registry.Plugins.Select(p => p.Metadata.Id).ToHashSet(StringComparer.Ordinal);
+        var loadedPlugins = registry.Plugins.ToDictionary(p => p.Metadata.Id, p => p.Metadata, StringComparer.Ordinal);
+        var userRootFull = Path.GetFullPath(registry.UserPluginsDirectory)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var bundledPluginIds = registry.Plugins
+            .Where(p => !Path.GetFullPath(p.Context.PluginDirectory).StartsWith(userRootFull, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.Metadata.Id)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+
         var catalog = MapLocalGroup(app, "/_munus/desktop-plugins", allowViteDevOrigin);
         catalog.MapGet("", (DesktopRestartAction restart) =>
         {
-            var (pendingInstalls, pendingRemovals) = installer.GetPendingState();
+            var (pendingInstalls, pendingRemovals, pendingInstallDetails) = installer.GetPendingState();
             return Results.Ok(new
             {
                 plugins = registry.Plugins.Select(p => p.Metadata).ToArray(),
@@ -124,6 +132,8 @@ internal static class DesktopPluginHost
                 sources = installer.ReadSources(),
                 pendingInstalls,
                 pendingRemovals,
+                pendingInstallDetails,
+                bundledPluginIds,
                 canRestart = restart.Callback is not null,
             });
         });
@@ -132,8 +142,23 @@ internal static class DesktopPluginHost
         {
             try
             {
-                var result = await installer.InstallFromGitHubAsync(req.Repository, loadedIds, ct);
+                var result = await installer.InstallFromGitHubAsync(
+                    req.Repository,
+                    loadedPlugins,
+                    ct,
+                    allowSameOrDowngrade: req.Force == true);
                 return Results.Ok(result);
+            }
+            catch (PluginVersionConflictException ex)
+            {
+                return Results.Conflict(new
+                {
+                    code = ex.Code,
+                    title = ex.Message,
+                    pluginName = ex.PluginName,
+                    currentVersion = ex.CurrentVersion,
+                    targetVersion = ex.TargetVersion,
+                });
             }
             catch (Exception ex) when (ex is InvalidDataException or FileNotFoundException or HttpRequestException or TaskCanceledException)
             {
@@ -145,6 +170,8 @@ internal static class DesktopPluginHost
         {
             var bodyLimit = http.Features.Get<IHttpMaxRequestBodySizeFeature>();
             if (bodyLimit is { IsReadOnly: false }) bodyLimit.MaxRequestBodySize = 105L * 1024 * 1024;
+            var force = string.Equals(http.Request.Query["force"], "true", StringComparison.OrdinalIgnoreCase) ||
+                        string.Equals(http.Request.Query["force"], "1", StringComparison.Ordinal);
             try
             {
                 Stream zipStream;
@@ -162,8 +189,23 @@ internal static class DesktopPluginHost
                 await using var mem = new MemoryStream();
                 await zipStream.CopyToAsync(mem, ct);
                 mem.Position = 0;
-                var result = installer.InstallFromZipStream(mem, loadedIds, sourceKind: "zip");
+                var result = installer.InstallFromZipStream(
+                    mem,
+                    loadedPlugins,
+                    sourceKind: "zip",
+                    allowSameOrDowngrade: force);
                 return Results.Ok(result);
+            }
+            catch (PluginVersionConflictException ex)
+            {
+                return Results.Conflict(new
+                {
+                    code = ex.Code,
+                    title = ex.Message,
+                    pluginName = ex.PluginName,
+                    currentVersion = ex.CurrentVersion,
+                    targetVersion = ex.TargetVersion,
+                });
             }
             catch (Exception ex) when (ex is InvalidDataException or FileNotFoundException or InvalidOperationException)
             {
@@ -190,7 +232,7 @@ internal static class DesktopPluginHost
         {
             try
             {
-                var pendingRestart = installer.Uninstall(id, loadedIds);
+                var pendingRestart = installer.Uninstall(id, loadedPlugins);
                 return Results.Ok(new { id, pendingRestart });
             }
             catch (InvalidDataException ex)
@@ -339,5 +381,5 @@ internal static class DesktopPluginHost
         }, Json);
 
     private sealed record OpenDisplayRequest(string? PluginId, string? Path, string? Title);
-    private sealed record GitHubInstallRequest(string? Repository);
+    private sealed record GitHubInstallRequest(string? Repository, bool? Force = null);
 }

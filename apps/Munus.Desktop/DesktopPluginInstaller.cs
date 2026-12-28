@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging;
@@ -17,7 +18,15 @@ internal sealed record DesktopPluginSourceRecord(
 internal sealed record InstallPluginResult(
     DesktopPluginMetadata Metadata,
     bool PendingRestart,
-    string Action,              // "installed" | "upgraded"
+    string Action,              // "installed" | "upgraded" | "reinstalled" | "downgraded"
+    string? Repository,
+    string? ReleaseTag);
+
+internal sealed record PendingInstallDetail(
+    string Id,
+    string Name,
+    string Version,
+    string Action,              // "installed" | "upgraded" | "reinstalled" | "downgraded"
     string? Repository,
     string? ReleaseTag);
 
@@ -28,7 +37,23 @@ internal sealed record UpdateCheckResult(
     string? LatestVersion,
     string? ReleaseUrl,
     bool HasUpdate,
-    bool HasZipAsset);
+    bool HasZipAsset,
+    string? PendingVersion = null);
+
+internal sealed record AppliedPendingPlugins(IReadOnlySet<string> UpgradedWithBackup);
+
+internal sealed class PluginVersionConflictException(
+    string code,
+    string pluginName,
+    string currentVersion,
+    string targetVersion,
+    string message) : Exception(message)
+{
+    internal string Code { get; } = code;
+    internal string PluginName { get; } = pluginName;
+    internal string CurrentVersion { get; } = currentVersion;
+    internal string TargetVersion { get; } = targetVersion;
+}
 
 internal sealed class DesktopPluginInstaller
 {
@@ -39,6 +64,7 @@ internal sealed class DesktopPluginInstaller
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private static readonly Regex RepoSegment = new(@"\A[A-Za-z0-9._-]{1,100}\z");
     private static readonly Regex IdPattern = new(@"\A[a-z0-9][a-z0-9._-]{0,127}\z");
+    private static readonly Regex SemVerTagPattern = new(@"(?i)(?:\A|[/_-])v?(\d+)\.(\d+)\.(\d+)(?:[.\-+].*)?\z");
 
     private readonly string dataRoot;
     private readonly string userPluginsDir;
@@ -56,13 +82,60 @@ internal sealed class DesktopPluginInstaller
 
     internal string UserPluginsDir => userPluginsDir;
 
-    internal static void ApplyPendingChanges(string dataRoot, ILogger logger)
+    internal static AppliedPendingPlugins ApplyPendingChanges(string dataRoot, ILogger logger)
     {
+        WaitForPreviousProcessExit(logger);
+
         var userDir = Path.Combine(dataRoot, "desktop-plugins");
         var staging = Path.Combine(dataRoot, "desktop-plugins-staging");
         var removeDir = Path.Combine(staging, "remove");
         var installDir = Path.Combine(staging, "install");
+        var pendingSourcesDir = Path.Combine(staging, "sources");
+        var backupDir = Path.Combine(staging, "backup");
+        var backupSourcesDir = Path.Combine(staging, "backup-sources");
+        var sourcesFile = Path.Combine(dataRoot, "desktop-plugins-sources.json");
 
+        var sources = ReadSourcesFile(sourcesFile);
+        var sourcesDirty = false;
+        var upgradedWithBackup = new HashSet<string>(StringComparer.Ordinal);
+
+        // 1. Recover orphan backups from an interrupted upgrade, or clean up stale backups.
+        if (Directory.Exists(backupDir))
+        {
+            foreach (var backup in Directory.EnumerateDirectories(backupDir))
+            {
+                var id = Path.GetFileName(backup);
+                if (!IdPattern.IsMatch(id)) continue;
+                var target = Path.Combine(userDir, id);
+                var backupSourcePath = Path.Combine(backupSourcesDir, id + ".json");
+                try
+                {
+                    if (!Directory.Exists(target))
+                    {
+                        Directory.CreateDirectory(userDir);
+                        RetryFileOp(() => MoveDirectorySafe(backup, target));
+                        if (ReadSourceRecordFile(backupSourcePath) is { } restoredSource)
+                        {
+                            sources[id] = restoredSource;
+                            sourcesDirty = true;
+                        }
+                        TryDeleteFile(backupSourcePath);
+                        logger.LogWarning("Recovered desktop plugin {PluginId} from backup after interrupted upgrade", id);
+                    }
+                    else
+                    {
+                        RetryFileOp(() => Directory.Delete(backup, recursive: true));
+                        TryDeleteFile(backupSourcePath);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    logger.LogWarning(ex, "Failed to reconcile backup for desktop plugin {PluginId}", id);
+                }
+            }
+        }
+
+        // 2. Apply pending removals atomically (move out before delete so a locked DLL never leaves a half-deleted folder).
         if (Directory.Exists(removeDir))
         {
             foreach (var marker in Directory.EnumerateFiles(removeDir, "*.flag"))
@@ -74,9 +147,16 @@ internal sealed class DesktopPluginInstaller
                 {
                     RetryFileOp(() =>
                     {
-                        if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+                        if (Directory.Exists(target))
+                        {
+                            var trashPath = Path.Combine(staging, $"removing-{id}-{Guid.NewGuid():N}");
+                            MoveDirectorySafe(target, trashPath);
+                            try { Directory.Delete(trashPath, recursive: true); } catch { }
+                        }
                         File.Delete(marker);
                     });
+                    TryDeleteFile(Path.Combine(pendingSourcesDir, id + ".json"));
+                    if (sources.Remove(id)) sourcesDirty = true;
                     logger.LogInformation("Applied pending removal of desktop plugin {PluginId}", id);
                 }
                 catch (Exception ex)
@@ -86,6 +166,7 @@ internal sealed class DesktopPluginInstaller
             }
         }
 
+        // 3. Apply pending installs/upgrades atomically via rename-to-backup + move + rollback on failure.
         if (Directory.Exists(installDir))
         {
             Directory.CreateDirectory(userDir);
@@ -94,20 +175,171 @@ internal sealed class DesktopPluginInstaller
                 var id = Path.GetFileName(staged);
                 if (!IdPattern.IsMatch(id)) continue;
                 var target = Path.Combine(userDir, id);
+                var backup = Path.Combine(backupDir, id);
+                var pendingSourcePath = Path.Combine(pendingSourcesDir, id + ".json");
+                var backupSourcePath = Path.Combine(backupSourcesDir, id + ".json");
+                var movedTargetToBackup = false;
+
                 try
                 {
-                    RetryFileOp(() =>
+                    if (Directory.Exists(target))
                     {
-                        if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
-                        Directory.Move(staged, target);
-                    });
+                        Directory.CreateDirectory(backupDir);
+                        if (Directory.Exists(backup))
+                            RetryFileOp(() => Directory.Delete(backup, recursive: true));
+
+                        // Atomic rename fails cleanly without deleting any files if a DLL is still locked.
+                        RetryFileOp(() => MoveDirectorySafe(target, backup));
+                        movedTargetToBackup = true;
+
+                        if (sources.TryGetValue(id, out var previousSource))
+                        {
+                            Directory.CreateDirectory(backupSourcesDir);
+                            WriteJsonAtomic(backupSourcePath, previousSource);
+                        }
+                    }
+
+                    RetryFileOp(() => MoveDirectorySafe(staged, target));
+
+                    if (ReadPendingSourceEnvelopeFile(pendingSourcePath) is { } pendingEnvelope)
+                    {
+                        sources[id] = pendingEnvelope.Source;
+                        sourcesDirty = true;
+                        TryDeleteFile(pendingSourcePath);
+                    }
+                    else if (ReadSourceRecordFile(pendingSourcePath) is { } legacySource)
+                    {
+                        sources[id] = legacySource;
+                        sourcesDirty = true;
+                        TryDeleteFile(pendingSourcePath);
+                    }
+
+                    if (movedTargetToBackup)
+                    {
+                        upgradedWithBackup.Add(id);
+                    }
+
                     logger.LogInformation("Applied pending install/upgrade of desktop plugin {PluginId}", id);
                 }
                 catch (Exception ex)
                 {
                     logger.LogWarning(ex, "Failed to apply pending install for desktop plugin {PluginId}", id);
+                    if (movedTargetToBackup && !Directory.Exists(target) && Directory.Exists(backup))
+                    {
+                        try
+                        {
+                            RetryFileOp(() => MoveDirectorySafe(backup, target));
+                            TryDeleteFile(backupSourcePath);
+                            logger.LogInformation("Restored previous version of desktop plugin {PluginId} after failed move", id);
+                        }
+                        catch (Exception restoreEx)
+                        {
+                            logger.LogError(restoreEx, "Failed to restore backup for desktop plugin {PluginId}", id);
+                        }
+                    }
                 }
             }
+        }
+
+        // Best-effort cleanup of any leftover removing-* trash directories.
+        if (Directory.Exists(staging))
+        {
+            foreach (var dir in Directory.EnumerateDirectories(staging, "removing-*"))
+            {
+                try { Directory.Delete(dir, recursive: true); } catch { }
+            }
+        }
+
+        if (sourcesDirty)
+        {
+            try
+            {
+                SaveSourcesFile(dataRoot, sourcesFile, sources);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Failed to persist updated desktop plugin sources file");
+            }
+        }
+
+        return new AppliedPendingPlugins(upgradedWithBackup);
+    }
+
+    internal static void CommitBackupCleanup(string dataRoot, string pluginId, ILogger logger)
+    {
+        if (!IdPattern.IsMatch(pluginId)) return;
+        var staging = Path.Combine(dataRoot, "desktop-plugins-staging");
+        var backup = Path.Combine(staging, "backup", pluginId);
+        var backupSource = Path.Combine(staging, "backup-sources", pluginId + ".json");
+        try
+        {
+            if (Directory.Exists(backup)) Directory.Delete(backup, recursive: true);
+            TryDeleteFile(backupSource);
+        }
+        catch (Exception ex)
+        {
+            logger.LogDebug(ex, "Deferred cleanup of backup directory for desktop plugin {PluginId}", pluginId);
+        }
+    }
+
+    internal static void ScheduleBackupRollback(string dataRoot, string pluginId, ILogger logger)
+    {
+        if (!IdPattern.IsMatch(pluginId)) return;
+        var staging = Path.Combine(dataRoot, "desktop-plugins-staging");
+        var backup = Path.Combine(staging, "backup", pluginId);
+        var backupSource = Path.Combine(staging, "backup-sources", pluginId + ".json");
+        if (!Directory.Exists(backup)) return;
+
+        var installTarget = Path.Combine(staging, "install", pluginId);
+        var pendingSourcePath = Path.Combine(staging, "sources", pluginId + ".json");
+        try
+        {
+            if (Directory.Exists(installTarget))
+                return;
+
+            Directory.CreateDirectory(Path.GetDirectoryName(installTarget)!);
+            MoveDirectorySafe(backup, installTarget);
+
+            if (ReadSourceRecordFile(backupSource) is { } previousSource)
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(pendingSourcePath)!);
+                WriteJsonAtomic(pendingSourcePath, new PendingSourceEnvelope(previousSource, "downgraded"));
+                TryDeleteFile(backupSource);
+            }
+
+            logger.LogWarning(
+                "Upgraded desktop plugin {PluginId} failed to load; scheduled automatic rollback to the previous version on next restart",
+                pluginId);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex, "Failed to schedule rollback for desktop plugin {PluginId}", pluginId);
+        }
+    }
+
+    private static void WaitForPreviousProcessExit(ILogger logger)
+    {
+        var rawPid = Environment.GetEnvironmentVariable("MUNUS_WAIT_PID")?.Trim();
+        Environment.SetEnvironmentVariable("MUNUS_WAIT_PID", null);
+        if (!int.TryParse(rawPid, out var waitPid) || waitPid <= 0 || waitPid == Environment.ProcessId)
+            return;
+
+        try
+        {
+            using var previous = Process.GetProcessById(waitPid);
+            if (!previous.HasExited)
+            {
+                if (!previous.WaitForExit(10_000))
+                {
+                    logger.LogWarning("Timed out waiting for previous Munus process {Pid} to exit before applying plugin changes", waitPid);
+                }
+            }
+        }
+        catch (ArgumentException) { }
+        catch (InvalidOperationException) { }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Failed waiting for previous Munus process {Pid}", waitPid);
         }
     }
 
@@ -120,9 +352,9 @@ internal sealed class DesktopPluginInstaller
                 action();
                 return;
             }
-            catch (Exception ex) when (attempt < 10 && ex is IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (attempt < 15 && ex is IOException or UnauthorizedAccessException)
             {
-                Thread.Sleep(150);
+                Thread.Sleep(200);
             }
         }
     }
@@ -132,7 +364,7 @@ internal sealed class DesktopPluginInstaller
         lock (gate) return ReadSourcesLocked();
     }
 
-    internal (string[] PendingInstalls, string[] PendingRemovals) GetPendingState()
+    internal (string[] PendingInstalls, string[] PendingRemovals, Dictionary<string, PendingInstallDetail> PendingInstallDetails) GetPendingState()
     {
         lock (gate)
         {
@@ -144,7 +376,26 @@ internal sealed class DesktopPluginInstaller
             var removals = Directory.Exists(removeDir)
                 ? Directory.EnumerateFiles(removeDir, "*.flag").Select(Path.GetFileNameWithoutExtension).OfType<string>().Order(StringComparer.Ordinal).ToArray()
                 : [];
-            return (installs, removals);
+
+            var details = new Dictionary<string, PendingInstallDetail>(StringComparer.Ordinal);
+            foreach (var id in installs)
+            {
+                var stagedDir = Path.Combine(installDir, id);
+                var envelope = ReadPendingSourceLocked(id);
+                var manifestInfo = TryReadManifestSummary(stagedDir);
+                var name = manifestInfo?.Name ?? id;
+                var version = manifestInfo?.Version ?? envelope?.Source.Version ?? "";
+                var action = envelope?.Action ?? "upgraded";
+                details[id] = new PendingInstallDetail(
+                    id,
+                    name,
+                    version,
+                    action,
+                    envelope?.Source.Repository,
+                    envelope?.Source.ReleaseTag);
+            }
+
+            return (installs, removals, details);
         }
     }
 
@@ -192,8 +443,9 @@ internal sealed class DesktopPluginInstaller
 
     internal async Task<InstallPluginResult> InstallFromGitHubAsync(
         string? repoInput,
-        IReadOnlyCollection<string> loadedPluginIds,
-        CancellationToken ct)
+        IReadOnlyDictionary<string, DesktopPluginMetadata> loadedPlugins,
+        CancellationToken ct,
+        bool allowSameOrDowngrade = false)
     {
         if (!TryParseGitHubRepo(repoInput, out var owner, out var repo))
             throw new InvalidDataException("请输入有效的 GitHub 仓库地址（例如 https://github.com/owner/repo 或 owner/repo）。");
@@ -201,7 +453,7 @@ internal sealed class DesktopPluginInstaller
         using var http = CreateGitHubClient();
         var release = await FetchLatestReleaseAsync(http, owner, repo, ct);
         var asset = SelectZipAsset(release.Assets, repo)
-            ?? throw new InvalidDataException($"仓库 {owner}/{repo} 的最新 Release（{release.TagName}）中未找到可安装的 .zip 插件包资产。");
+            ?? throw new InvalidDataException($"仓库 {owner}/{repo} 的最新 Release（{release.TagName}）中未找到适用于当前平台（{GetCurrentPlatformRid()}）的 .zip 插件包资产。");
 
         ValidateDownloadUrl(asset.BrowserDownloadUrl);
 
@@ -225,11 +477,12 @@ internal sealed class DesktopPluginInstaller
             await using var zipStream = File.OpenRead(tempZip);
             return InstallFromZipStream(
                 zipStream,
-                loadedPluginIds,
+                loadedPlugins,
                 sourceKind: "github",
                 repository: $"{owner}/{repo}",
                 releaseTag: release.TagName,
-                releaseUrl: release.HtmlUrl);
+                releaseUrl: release.HtmlUrl,
+                allowSameOrDowngrade: allowSameOrDowngrade);
         }
         finally
         {
@@ -241,8 +494,20 @@ internal sealed class DesktopPluginInstaller
         DesktopPluginMetadata current,
         CancellationToken ct)
     {
-        var sources = ReadSources();
-        if (!sources.TryGetValue(current.Id, out var source) ||
+        DesktopPluginSourceRecord? source;
+        PendingSourceEnvelope? pendingEnvelope;
+        Version? pendingVersion;
+        lock (gate)
+        {
+            var sources = ReadSourcesLocked();
+            pendingEnvelope = ReadPendingSourceLocked(current.Id);
+            sources.TryGetValue(current.Id, out source);
+            if (source is null && pendingEnvelope is not null)
+                source = pendingEnvelope.Source;
+            pendingVersion = TryReadVersionFromDirectory(Path.Combine(stagingDir, "install", current.Id));
+        }
+
+        if (source is null ||
             source.SourceKind != "github" ||
             string.IsNullOrWhiteSpace(source.Repository) ||
             !TryParseGitHubRepo(source.Repository, out var owner, out var repo))
@@ -254,12 +519,18 @@ internal sealed class DesktopPluginInstaller
         var release = await FetchLatestReleaseAsync(http, owner, repo, ct);
         var zipAsset = SelectZipAsset(release.Assets, repo);
         var parsedLatest = TryExtractVersion(release.TagName);
+        var curVer = TryParseStrictVersion(current.Version);
+        var effectiveVer = pendingVersion is not null && (curVer is null || pendingVersion > curVer)
+            ? pendingVersion
+            : curVer;
+        var effectiveTag = pendingEnvelope?.Source.ReleaseTag ?? source.ReleaseTag;
+
         var hasUpdate = false;
-        if (parsedLatest is not null && Version.TryParse(current.Version, out var curVer))
+        if (parsedLatest is not null && effectiveVer is not null)
         {
-            hasUpdate = parsedLatest > curVer;
+            hasUpdate = parsedLatest > effectiveVer;
         }
-        else if (!string.Equals(release.TagName, source.ReleaseTag, StringComparison.OrdinalIgnoreCase))
+        else if (!string.Equals(release.TagName, effectiveTag, StringComparison.OrdinalIgnoreCase))
         {
             hasUpdate = true;
         }
@@ -271,16 +542,18 @@ internal sealed class DesktopPluginInstaller
             parsedLatest?.ToString(3),
             release.HtmlUrl,
             hasUpdate,
-            zipAsset is not null);
+            zipAsset is not null,
+            pendingVersion?.ToString(3));
     }
 
     internal InstallPluginResult InstallFromZipStream(
         Stream zipStream,
-        IReadOnlyCollection<string> loadedPluginIds,
+        IReadOnlyDictionary<string, DesktopPluginMetadata> loadedPlugins,
         string sourceKind = "zip",
         string? repository = null,
         string? releaseTag = null,
-        string? releaseUrl = null)
+        string? releaseUrl = null,
+        bool allowSameOrDowngrade = false)
     {
         var tempExtract = Path.Combine(Path.GetTempPath(), $"munus-plugin-extract-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempExtract);
@@ -340,46 +613,98 @@ internal sealed class DesktopPluginInstaller
 
             // Strictly validate plugin manifest, minDesktopVersion, entryAssembly, workbench entries, and scopes.
             var (metadata, _, _) = DesktopPluginLoader.ValidateDirectory(tempExtract);
+            var incomingVersion = DesktopPluginLoader.ParseVersion(metadata.Version);
 
             lock (gate)
             {
                 Directory.CreateDirectory(userPluginsDir);
                 var targetDir = Path.Combine(userPluginsDir, metadata.Id);
-                var existed = Directory.Exists(targetDir) || loadedPluginIds.Contains(metadata.Id);
+                var stageTarget = Path.Combine(stagingDir, "install", metadata.Id);
                 var removeMarker = Path.Combine(stagingDir, "remove", metadata.Id + ".flag");
-                if (File.Exists(removeMarker)) File.Delete(removeMarker);
+                var hasPendingRemove = File.Exists(removeMarker);
 
-                var staged = false;
-                if (!existed)
+                var stagedVersion = TryReadVersionFromDirectory(stageTarget);
+                var loadedVersion = loadedPlugins.TryGetValue(metadata.Id, out var loadedMeta)
+                    ? TryParseStrictVersion(loadedMeta.Version)
+                    : null;
+                var diskVersion = !hasPendingRemove ? TryReadVersionFromDirectory(targetDir) : null;
+                var baselineVersion = stagedVersion ?? loadedVersion ?? diskVersion;
+
+                var existed = loadedPlugins.ContainsKey(metadata.Id) ||
+                              Directory.Exists(targetDir) ||
+                              Directory.Exists(stageTarget);
+
+                if (baselineVersion is not null && !allowSameOrDowngrade)
                 {
-                    MoveDirectorySafe(tempExtract, targetDir);
-                }
-                else
-                {
-                    var stageTarget = Path.Combine(stagingDir, "install", metadata.Id);
-                    Directory.CreateDirectory(Path.GetDirectoryName(stageTarget)!);
-                    if (Directory.Exists(stageTarget)) Directory.Delete(stageTarget, recursive: true);
-                    MoveDirectorySafe(tempExtract, stageTarget);
-                    staged = true;
+                    if (incomingVersion < baselineVersion)
+                    {
+                        throw new PluginVersionConflictException(
+                            "downgrade_blocked",
+                            metadata.Name,
+                            baselineVersion.ToString(3),
+                            metadata.Version,
+                            $"安装包版本（v{metadata.Version}）低于当前版本（v{baselineVersion.ToString(3)}），降级可能导致本地数据不兼容。");
+                    }
+                    if (incomingVersion == baselineVersion)
+                    {
+                        throw new PluginVersionConflictException(
+                            "same_version",
+                            metadata.Name,
+                            baselineVersion.ToString(3),
+                            metadata.Version,
+                            $"插件「{metadata.Name}」当前已是 v{baselineVersion.ToString(3)}，无需重复安装。");
+                    }
                 }
 
-                var sources = ReadSourcesLocked();
-                sources[metadata.Id] = new DesktopPluginSourceRecord(
+                var action = !existed
+                    ? "installed"
+                    : baselineVersion is null || incomingVersion > baselineVersion
+                        ? "upgraded"
+                        : incomingVersion == baselineVersion
+                            ? "reinstalled"
+                            : "downgraded";
+
+                if (hasPendingRemove) File.Delete(removeMarker);
+
+                // Always stage installs and upgrades so UI pending state and source records stay consistent until restart.
+                Directory.CreateDirectory(Path.GetDirectoryName(stageTarget)!);
+                if (Directory.Exists(stageTarget)) Directory.Delete(stageTarget, recursive: true);
+                MoveDirectorySafe(tempExtract, stageTarget);
+
+                // Preserve existing GitHub repository linkage when manually upgrading via a local .zip.
+                var effectiveSourceKind = sourceKind;
+                var effectiveRepository = repository;
+                var effectiveReleaseTag = releaseTag;
+                var effectiveReleaseUrl = releaseUrl;
+                if (sourceKind == "zip")
+                {
+                    var existingSource = ReadPendingSourceLocked(metadata.Id)?.Source
+                        ?? (ReadSourcesLocked().TryGetValue(metadata.Id, out var saved) ? saved : null);
+                    if (existingSource is { SourceKind: "github" } && !string.IsNullOrWhiteSpace(existingSource.Repository))
+                    {
+                        effectiveSourceKind = "github";
+                        effectiveRepository = existingSource.Repository;
+                        effectiveReleaseTag = null;
+                        effectiveReleaseUrl = null;
+                    }
+                }
+
+                var pendingSource = new DesktopPluginSourceRecord(
                     metadata.Id,
-                    sourceKind,
-                    repository,
-                    releaseTag,
-                    releaseUrl,
+                    effectiveSourceKind,
+                    effectiveRepository,
+                    effectiveReleaseTag,
+                    effectiveReleaseUrl,
                     metadata.Version,
                     DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                SaveSourcesLocked(sources);
+                SavePendingSourceLocked(metadata.Id, new PendingSourceEnvelope(pendingSource, action));
 
                 return new InstallPluginResult(
                     metadata,
                     PendingRestart: true,
-                    Action: existed || staged ? "upgraded" : "installed",
-                    Repository: repository,
-                    ReleaseTag: releaseTag);
+                    Action: action,
+                    Repository: effectiveRepository,
+                    ReleaseTag: effectiveReleaseTag);
             }
         }
         finally
@@ -388,7 +713,7 @@ internal sealed class DesktopPluginInstaller
         }
     }
 
-    internal bool Uninstall(string pluginId, IReadOnlyCollection<string> loadedPluginIds)
+    internal bool Uninstall(string pluginId, IReadOnlyDictionary<string, DesktopPluginMetadata> loadedPlugins)
     {
         if (!IdPattern.IsMatch(pluginId))
             throw new InvalidDataException("无效的插件 ID。");
@@ -396,34 +721,49 @@ internal sealed class DesktopPluginInstaller
         lock (gate)
         {
             var stagedInstall = Path.Combine(stagingDir, "install", pluginId);
-            if (Directory.Exists(stagedInstall)) Directory.Delete(stagedInstall, recursive: true);
+            var hadStaged = Directory.Exists(stagedInstall);
+            if (hadStaged) Directory.Delete(stagedInstall, recursive: true);
+            TryDeleteFile(GetPendingSourcePath(pluginId));
 
             var targetDir = Path.Combine(userPluginsDir, pluginId);
-            var pendingRestart = loadedPluginIds.Contains(pluginId);
+            var hasUserInstall = Directory.Exists(targetDir);
+            var isLoaded = loadedPlugins.ContainsKey(pluginId);
 
-            if (Directory.Exists(targetDir))
+            if (!hasUserInstall && !hadStaged)
             {
-                if (!pendingRestart)
+                if (isLoaded)
+                    throw new InvalidDataException("该插件位于程序目录或外部目录，无法在此直接卸载。");
+                return false;
+            }
+
+            if (!hasUserInstall)
+            {
+                // Cancelled a fresh staged install that was not yet loaded.
+                return false;
+            }
+
+            var pendingRestart = isLoaded;
+            if (!pendingRestart)
+            {
+                try
                 {
-                    try
-                    {
-                        Directory.Delete(targetDir, recursive: true);
-                    }
-                    catch
-                    {
-                        pendingRestart = true;
-                    }
+                    Directory.Delete(targetDir, recursive: true);
+                    var sources = ReadSourcesLocked();
+                    if (sources.Remove(pluginId)) SaveSourcesLocked(sources);
                 }
-                if (pendingRestart)
+                catch
                 {
-                    var removeDir = Path.Combine(stagingDir, "remove");
-                    Directory.CreateDirectory(removeDir);
-                    File.WriteAllText(Path.Combine(removeDir, pluginId + ".flag"), DateTimeOffset.UtcNow.ToString("O"));
+                    pendingRestart = true;
                 }
             }
 
-            var sources = ReadSourcesLocked();
-            if (sources.Remove(pluginId)) SaveSourcesLocked(sources);
+            if (pendingRestart)
+            {
+                var removeDir = Path.Combine(stagingDir, "remove");
+                Directory.CreateDirectory(removeDir);
+                File.WriteAllText(Path.Combine(removeDir, pluginId + ".flag"), DateTimeOffset.UtcNow.ToString("O"));
+            }
+
             return pendingRestart;
         }
     }
@@ -450,6 +790,12 @@ internal sealed class DesktopPluginInstaller
         var client = new HttpClient { Timeout = TimeSpan.FromSeconds(60) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd($"Munus-Desktop/{DesktopPluginLoader.CurrentDesktopVersion.ToString(3)}");
         client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        var token = Environment.GetEnvironmentVariable("MUNUS_GITHUB_TOKEN")?.Trim();
+        if (string.IsNullOrEmpty(token)) token = Environment.GetEnvironmentVariable("GITHUB_TOKEN")?.Trim();
+        if (!string.IsNullOrEmpty(token))
+        {
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        }
         return client;
     }
 
@@ -489,10 +835,10 @@ internal sealed class DesktopPluginInstaller
         var url = $"{apiBase}/repos/{owner}/{repo}/releases/latest";
         using var resp = await http.GetAsync(url, ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
-            throw new InvalidDataException($"未找到仓库 {owner}/{repo} 或该仓库尚未发布 GitHub Release。");
+            throw new InvalidDataException($"未找到仓库 {owner}/{repo} 或该仓库尚未发布正式 GitHub Release。");
         if (resp.StatusCode == System.Net.HttpStatusCode.Forbidden ||
             resp.StatusCode == System.Net.HttpStatusCode.TooManyRequests)
-            throw new InvalidDataException("GitHub API 请求频率受限，请稍后再试或使用本地 .zip 包安装。");
+            throw new InvalidDataException("GitHub API 请求频率受限，请稍后再试、配置 MUNUS_GITHUB_TOKEN，或使用本地 .zip 包安装。");
         if (!resp.IsSuccessStatusCode)
             throw new InvalidDataException($"访问 GitHub Releases 失败（HTTP {(int)resp.StatusCode}）。");
 
@@ -500,6 +846,19 @@ internal sealed class DesktopPluginInstaller
         var dto = await JsonSerializer.DeserializeAsync<GitHubReleaseDto>(stream, Json, ct)
             ?? throw new InvalidDataException("无法解析 GitHub Release 响应。");
         return dto;
+    }
+
+    private static string GetCurrentPlatformRid()
+    {
+        var os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        var arch = RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => "arm64",
+            Architecture.X86 => "x86",
+            Architecture.Arm => "arm",
+            _ => "x64",
+        };
+        return $"{os}-{arch}";
     }
 
     private static GitHubAssetDto? SelectZipAsset(GitHubAssetDto[]? assets, string repoName)
@@ -511,18 +870,105 @@ internal sealed class DesktopPluginInstaller
                         !string.IsNullOrWhiteSpace(a.BrowserDownloadUrl))
             .ToArray();
         if (zips.Length == 0) return null;
-        return zips.FirstOrDefault(a => a.Name.Contains("plugin", StringComparison.OrdinalIgnoreCase))
-            ?? zips.FirstOrDefault(a => a.Name.Contains(repoName, StringComparison.OrdinalIgnoreCase))
-            ?? zips[0];
+
+        var currentOs = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : "linux";
+        var currentArch = RuntimeInformation.OSArchitecture switch
+        {
+            Architecture.Arm64 => "arm64",
+            Architecture.X86 => "x86",
+            Architecture.Arm => "arm",
+            _ => "x64",
+        };
+
+        var scored = zips
+            .Select((asset, index) => (Asset: asset, Index: index, Score: ScoreZipAsset(asset.Name, repoName, currentOs, currentArch)))
+            .Where(x => x.Score >= 0)
+            .OrderByDescending(x => x.Score)
+            .ThenBy(x => x.Index)
+            .FirstOrDefault();
+
+        return scored.Asset;
+    }
+
+    private static int ScoreZipAsset(string assetName, string repoName, string currentOs, string currentArch)
+    {
+        var stem = assetName.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+            ? assetName[..^4]
+            : assetName;
+        var tokens = stem.Split(['-', '_', '.', ' '], StringSplitOptions.RemoveEmptyEntries)
+            .Select(t => t.ToLowerInvariant())
+            .ToHashSet(StringComparer.Ordinal);
+
+        string? assetOs = null;
+        if (tokens.Overlaps(["win", "windows", "win32", "win64"])) assetOs = "win";
+        else if (tokens.Overlaps(["osx", "macos", "darwin", "mac"])) assetOs = "osx";
+        else if (tokens.Overlaps(["linux"])) assetOs = "linux";
+
+        string? assetArch = null;
+        if (tokens.Overlaps(["arm64", "aarch64"])) assetArch = "arm64";
+        else if (tokens.Overlaps(["x64", "amd64", "x86_64", "win64"])) assetArch = "x64";
+        else if (tokens.Overlaps(["x86", "i386", "i686", "win32"])) assetArch = "x86";
+        else if (tokens.Overlaps(["arm", "armhf"])) assetArch = "arm";
+
+        // Reject assets explicitly built for a different OS or architecture.
+        if (assetOs is not null && assetOs != currentOs) return -1;
+        if (assetArch is not null && assetArch != currentArch) return -1;
+
+        var score = 0;
+        if (assetOs == currentOs && assetArch == currentArch) score += 300;
+        else if (assetOs == currentOs) score += 200;
+        else if (assetArch == currentArch) score += 100;
+        else score += 50; // Platform-neutral universal package
+
+        if (assetName.Contains("plugin", StringComparison.OrdinalIgnoreCase)) score += 20;
+        if (assetName.Contains(repoName, StringComparison.OrdinalIgnoreCase)) score += 10;
+        return score;
     }
 
     private static Version? TryExtractVersion(string? tag)
     {
         if (string.IsNullOrWhiteSpace(tag)) return null;
-        var clean = tag.Trim().TrimStart('v', 'V');
-        var dash = clean.IndexOf('-');
-        if (dash >= 0) clean = clean[..dash];
-        return Version.TryParse(clean, out var v) && v.Build >= 0 ? v : null;
+        var match = SemVerTagPattern.Match(tag.Trim());
+        if (!match.Success) return null;
+        if (int.TryParse(match.Groups[1].Value, out var major) &&
+            int.TryParse(match.Groups[2].Value, out var minor) &&
+            int.TryParse(match.Groups[3].Value, out var patch))
+        {
+            return new Version(major, minor, patch);
+        }
+        return null;
+    }
+
+    private static Version? TryParseStrictVersion(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        try { return DesktopPluginLoader.ParseVersion(value.Trim()); }
+        catch { return null; }
+    }
+
+    private static Version? TryReadVersionFromDirectory(string directory)
+    {
+        var summary = TryReadManifestSummary(directory);
+        return TryParseStrictVersion(summary?.Version);
+    }
+
+    private static (string Name, string Version)? TryReadManifestSummary(string directory)
+    {
+        try
+        {
+            var manifestPath = Path.Combine(directory, "plugin.json");
+            if (!File.Exists(manifestPath)) return null;
+            using var doc = JsonDocument.Parse(File.ReadAllText(manifestPath));
+            var root = doc.RootElement;
+            var name = root.TryGetProperty("name", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() : null;
+            var version = root.TryGetProperty("version", out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+            if (string.IsNullOrWhiteSpace(version)) return null;
+            return (string.IsNullOrWhiteSpace(name) ? Path.GetFileName(directory) : name.Trim(), version.Trim());
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static async Task CopyBoundedAsync(Stream input, Stream output, long maxBytes, CancellationToken ct)
@@ -545,13 +991,19 @@ internal sealed class DesktopPluginInstaller
         {
             Directory.Move(source, destination);
         }
-        catch (IOException)
+        catch (IOException) when (!Directory.Exists(destination) && (!OperatingSystem.IsWindows() || !SameVolume(source, destination)))
         {
-            // Cross-volume move fallback (e.g., Temp on C:\ -> LocalAppData on another drive)
+            // Cross-volume / cross-mount move fallback (e.g., Temp on C:\ -> LocalAppData on another drive, or Linux /tmp -> $HOME)
             CopyDirectoryRecursive(source, destination);
             Directory.Delete(source, recursive: true);
         }
     }
+
+    private static bool SameVolume(string source, string destination) =>
+        string.Equals(
+            Path.GetPathRoot(Path.GetFullPath(source)),
+            Path.GetPathRoot(Path.GetFullPath(destination)),
+            StringComparison.OrdinalIgnoreCase);
 
     private static void CopyDirectoryRecursive(string source, string destination)
     {
@@ -562,12 +1014,31 @@ internal sealed class DesktopPluginInstaller
             CopyDirectoryRecursive(dir, Path.Combine(destination, Path.GetFileName(dir)));
     }
 
-    private Dictionary<string, DesktopPluginSourceRecord> ReadSourcesLocked()
+    private string GetPendingSourcePath(string pluginId) =>
+        Path.Combine(stagingDir, "sources", pluginId + ".json");
+
+    private PendingSourceEnvelope? ReadPendingSourceLocked(string pluginId) =>
+        ReadPendingSourceEnvelopeFile(GetPendingSourcePath(pluginId));
+
+    private void SavePendingSourceLocked(string pluginId, PendingSourceEnvelope envelope)
+    {
+        var path = GetPendingSourcePath(pluginId);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        WriteJsonAtomic(path, envelope);
+    }
+
+    private Dictionary<string, DesktopPluginSourceRecord> ReadSourcesLocked() =>
+        ReadSourcesFile(sourcesPath);
+
+    private void SaveSourcesLocked(Dictionary<string, DesktopPluginSourceRecord> data) =>
+        SaveSourcesFile(dataRoot, sourcesPath, data);
+
+    private static Dictionary<string, DesktopPluginSourceRecord> ReadSourcesFile(string path)
     {
         try
         {
-            if (!File.Exists(sourcesPath)) return new(StringComparer.Ordinal);
-            var parsed = JsonSerializer.Deserialize<Dictionary<string, DesktopPluginSourceRecord>>(File.ReadAllText(sourcesPath), Json);
+            if (!File.Exists(path)) return new(StringComparer.Ordinal);
+            var parsed = JsonSerializer.Deserialize<Dictionary<string, DesktopPluginSourceRecord>>(File.ReadAllText(path), Json);
             return parsed is null ? new(StringComparer.Ordinal) : new(parsed, StringComparer.Ordinal);
         }
         catch
@@ -576,13 +1047,52 @@ internal sealed class DesktopPluginInstaller
         }
     }
 
-    private void SaveSourcesLocked(Dictionary<string, DesktopPluginSourceRecord> data)
+    private static void SaveSourcesFile(string rootDir, string path, Dictionary<string, DesktopPluginSourceRecord> data)
     {
-        Directory.CreateDirectory(dataRoot);
-        var temp = sourcesPath + "." + Guid.NewGuid().ToString("N");
-        File.WriteAllText(temp, JsonSerializer.Serialize(data, Json));
-        File.Move(temp, sourcesPath, overwrite: true);
+        Directory.CreateDirectory(rootDir);
+        WriteJsonAtomic(path, data);
     }
+
+    private static PendingSourceEnvelope? ReadPendingSourceEnvelopeFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            var parsed = JsonSerializer.Deserialize<PendingSourceEnvelope>(File.ReadAllText(path), Json);
+            return parsed?.Source is null ? null : parsed;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static DesktopPluginSourceRecord? ReadSourceRecordFile(string path)
+    {
+        try
+        {
+            if (!File.Exists(path)) return null;
+            return JsonSerializer.Deserialize<DesktopPluginSourceRecord>(File.ReadAllText(path), Json);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void WriteJsonAtomic<T>(string path, T value)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N");
+        File.WriteAllText(temp, JsonSerializer.Serialize(value, Json));
+        File.Move(temp, path, overwrite: true);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
+    }
+
+    private sealed record PendingSourceEnvelope(DesktopPluginSourceRecord Source, string Action);
 
     private sealed record GitHubReleaseDto(
         [property: System.Text.Json.Serialization.JsonPropertyName("tag_name")] string TagName,
