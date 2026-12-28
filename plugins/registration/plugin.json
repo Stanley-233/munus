@@ -1,8 +1,8 @@
 {
   "id": "registration",
   "name": "会议报名",
-  "version": "0.4.1",
-  "minServerVersion": "0.4.1",
+  "version": "0.4.2",
+  "minServerVersion": "0.4.2",
   "entryAssembly": "Munus.Registration.dll",
   "description": "允许会议所有者启用报名表、收取附件和审核报名",
   "dependencies": ["file"]
